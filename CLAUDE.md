@@ -1,4 +1,4 @@
-# CLAUDE.md
+# TokenPilot — Claude Code Instructions
 
 Before working on TokenPilot, read and follow `AGENTS.md`.
 
