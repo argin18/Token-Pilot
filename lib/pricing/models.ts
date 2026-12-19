@@ -31,6 +31,10 @@ export type ModelPricing = {
   sourceUrl: string;
   verifiedAt: string;
   pricingNotes?: string;
+  pricingApplicability?: {
+    status: "conditional";
+    reason: string;
+  };
 };
 
 export const MODEL_TIERS: readonly { id: ModelTier; label: string }[] = [
@@ -96,6 +100,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://openai.com/api/pricing/",
     verifiedAt: "2026-12-19",
     pricingNotes: "Standard short-context rate (<= 272K input tokens).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "The listed rate applies to input contexts <= 272K; per-request context usage is not recorded.",
+    },
   },
   {
     id: "openai/gpt-6.2-sol",
@@ -113,6 +121,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://openai.com/api/pricing/",
     verifiedAt: "2026-12-19",
     pricingNotes: "Standard short-context rate (<= 272K input tokens).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "The listed rate applies to input contexts <= 272K; per-request context usage is not recorded.",
+    },
   },
   {
     id: "openai/gpt-6-luna",
@@ -130,6 +142,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://openai.com/api/pricing/",
     verifiedAt: "2026-12-19",
     pricingNotes: "Standard short-context rate (<= 272K input tokens).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "The listed rate applies to input contexts <= 272K; per-request context usage is not recorded.",
+    },
   },
 
   // Anthropic (verified 2026-12-19)
@@ -182,6 +198,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://platform.claude.com/docs/en/about-claude/pricing",
     verifiedAt: "2026-12-19",
     pricingNotes: "Prompts <= 100K tokens ($0.50 / $2.50 above 100K).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "Prompt pricing changes above 100K tokens; per-request prompt size is not recorded.",
+    },
   },
 
   // Google Gemini (verified 2026-12-19, standard paid tier)
@@ -201,6 +221,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://ai.google.dev/gemini-api/docs/pricing",
     verifiedAt: "2026-12-19",
     pricingNotes: "Paid tier <= 200K input tokens ($4.00 / $18.00 above 200K).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "Pricing changes above 200K input tokens; per-request context usage is not recorded.",
+    },
   },
   {
     id: "google_gemini/gemini-3.8-flash",
@@ -218,6 +242,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://ai.google.dev/gemini-api/docs/pricing",
     verifiedAt: "2026-12-19",
     pricingNotes: "Introductory rate through 2026-12-31 ($1.50 / $7.50 starting 2027-01-01).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "The catalog rate is time-limited, and this comparison has no effective-date price schedule.",
+    },
   },
   {
     id: "google_gemini/gemini-2.5-flash-lite",
@@ -253,6 +281,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     unit: "per_1m_tokens",
     sourceUrl: "https://mistral.ai/pricing",
     verifiedAt: "2026-12-19",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "EU-specific routing changes the listed rate; workload endpoint region is not recorded.",
+    },
   },
   {
     id: "mistral/mistral-small-4",
@@ -269,6 +301,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     unit: "per_1m_tokens",
     sourceUrl: "https://mistral.ai/pricing",
     verifiedAt: "2026-12-19",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "EU-specific routing changes the listed rate; workload endpoint region is not recorded.",
+    },
   },
   {
     id: "mistral/ministral-3-3b",
@@ -285,6 +321,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     unit: "per_1m_tokens",
     sourceUrl: "https://mistral.ai/pricing",
     verifiedAt: "2026-12-19",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "EU-specific routing changes the listed rate; workload endpoint region is not recorded.",
+    },
   },
 
   // DeepSeek (verified 2026-12-19; 2 active V4 models; Peak standard rates used as baseline)
@@ -304,6 +344,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://api-docs.deepseek.com/quick_start/pricing",
     verifiedAt: "2026-12-19",
     pricingNotes: "Peak standard rate (Off-Peak is 50% lower: $0.66 / $1.98).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "Peak and off-peak rates differ; monthly request timing is not recorded.",
+    },
   },
   {
     id: "deepseek/deepseek-flash",
@@ -321,6 +365,10 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     sourceUrl: "https://api-docs.deepseek.com/quick_start/pricing",
     verifiedAt: "2026-12-19",
     pricingNotes: "Peak standard rate (Off-Peak is 50% lower: $0.15 / $0.60).",
+    pricingApplicability: {
+      status: "conditional",
+      reason: "Peak and off-peak rates differ; monthly request timing is not recorded.",
+    },
   },
 
   // Groq Hosted Open-Weight (verified 2026-12-19; self-serve production text models)

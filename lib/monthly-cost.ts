@@ -18,6 +18,24 @@ export type MonthlyCostBreakdown = {
   totalCost: number;
 };
 
+export type ExactMoney = {
+  coefficient: string;
+  scale: number;
+  currency: "USD";
+};
+
+export type ExactRatio = {
+  numerator: string;
+  denominator: string;
+  unit: "percent";
+};
+
+export type ExactMonthlyCostBreakdown = {
+  inputCost: ExactMoney;
+  outputCost: ExactMoney;
+  totalCost: ExactMoney;
+};
+
 type DecimalValue = {
   coeff: bigint;
   exp: number;
@@ -30,6 +48,8 @@ const NUMBER_STRING_PATTERN = /^(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
 
 const BIGINT_ZERO = BigInt(0);
 const BIGINT_TEN = BigInt(10);
+const MAX_EXACT_MONEY_DIGITS = 1000;
+const MAX_EXACT_MONEY_SCALE = 1000;
 
 function normalizeZero(value: number): number {
   return value === 0 ? 0 : value;
@@ -82,6 +102,99 @@ function decimalToNumber({ coeff, exp }: DecimalValue): number {
   }
 
   return normalizeZero(Number(`${coeff.toString()}e${exp}`));
+}
+
+function decimalToExactMoney(value: DecimalValue): ExactMoney {
+  if (value.coeff === BIGINT_ZERO) {
+    return { coefficient: "0", scale: 0, currency: "USD" };
+  }
+
+  if (value.exp >= 0) {
+    return {
+      coefficient: (value.coeff * BIGINT_TEN ** BigInt(value.exp)).toString(),
+      scale: 0,
+      currency: "USD",
+    };
+  }
+
+  let coefficient = value.coeff;
+  let scale = -value.exp;
+  while (scale > 0 && coefficient % BIGINT_TEN === BIGINT_ZERO) {
+    coefficient /= BIGINT_TEN;
+    scale -= 1;
+  }
+
+  return {
+    coefficient: coefficient.toString(),
+    scale,
+    currency: "USD",
+  };
+}
+
+function exactMoneyToDecimal(value: ExactMoney): DecimalValue {
+  if (
+    !value ||
+    value.currency !== "USD" ||
+    typeof value.coefficient !== "string" ||
+    !/^\d+$/.test(value.coefficient) ||
+    value.coefficient.length > MAX_EXACT_MONEY_DIGITS ||
+    !Number.isSafeInteger(value.scale) ||
+    value.scale < 0 ||
+    value.scale > MAX_EXACT_MONEY_SCALE
+  ) {
+    throw new RangeError("Exact money must be a non-negative USD decimal.");
+  }
+
+  return {
+    coeff: BigInt(value.coefficient),
+    exp: -value.scale,
+  };
+}
+
+function alignDecimals(
+  left: DecimalValue,
+  right: DecimalValue,
+): { left: bigint; right: bigint; exp: number } {
+  const exp = Math.min(left.exp, right.exp);
+  return {
+    left: left.coeff * BIGINT_TEN ** BigInt(left.exp - exp),
+    right: right.coeff * BIGINT_TEN ** BigInt(right.exp - exp),
+    exp,
+  };
+}
+
+function compareDecimals(left: DecimalValue, right: DecimalValue): -1 | 0 | 1 {
+  const aligned = alignDecimals(left, right);
+  if (aligned.left < aligned.right) {
+    return -1;
+  }
+  if (aligned.left > aligned.right) {
+    return 1;
+  }
+  return 0;
+}
+
+function subtractDecimals(left: DecimalValue, right: DecimalValue): DecimalValue {
+  const aligned = alignDecimals(left, right);
+  if (aligned.left < aligned.right) {
+    throw new RangeError("Exact money subtraction cannot produce a negative value.");
+  }
+
+  return {
+    coeff: aligned.left - aligned.right,
+    exp: aligned.exp,
+  };
+}
+
+function greatestCommonDivisor(left: bigint, right: bigint): bigint {
+  let dividend = left;
+  let divisor = right;
+  while (divisor !== BIGINT_ZERO) {
+    const remainder = dividend % divisor;
+    dividend = divisor;
+    divisor = remainder;
+  }
+  return dividend;
 }
 
 function calculateLineCostDecimal(
@@ -219,6 +332,101 @@ export function calculateMonthlyCost(
     inputCost,
     outputCost,
     totalCost,
+  };
+}
+
+export function calculateMonthlyCostExact(
+  input: MonthlyCostInput,
+): ExactMonthlyCostBreakdown {
+  if (!input || typeof input !== "object") {
+    throw new RangeError("Monthly cost input must be an object.");
+  }
+
+  const {
+    inputTokens,
+    outputTokens,
+    inputPricePerMillion,
+    outputPricePerMillion,
+  } = input;
+
+  if (
+    [inputTokens, outputTokens].some(
+      (count) => !Number.isSafeInteger(count) || count < 0,
+    ) ||
+    [inputPricePerMillion, outputPricePerMillion].some(
+      (price) => !Number.isFinite(price) || price < 0,
+    )
+  ) {
+    throw new RangeError(
+      "Token counts and prices must be finite, non-negative values.",
+    );
+  }
+
+  const inputCost = calculateLineCostDecimal(
+    normalizeZero(inputTokens),
+    normalizeZero(inputPricePerMillion),
+  );
+  const outputCost = calculateLineCostDecimal(
+    normalizeZero(outputTokens),
+    normalizeZero(outputPricePerMillion),
+  );
+
+  return {
+    inputCost: decimalToExactMoney(inputCost),
+    outputCost: decimalToExactMoney(outputCost),
+    totalCost: decimalToExactMoney(addDecimals(inputCost, outputCost)),
+  };
+}
+
+export function compareExactMoney(left: ExactMoney, right: ExactMoney): -1 | 0 | 1 {
+  if (left.currency !== right.currency) {
+    throw new RangeError("Exact money values must use the same currency.");
+  }
+
+  return compareDecimals(exactMoneyToDecimal(left), exactMoneyToDecimal(right));
+}
+
+export function subtractExactMoney(
+  minuend: ExactMoney,
+  subtrahend: ExactMoney,
+): ExactMoney {
+  if (minuend.currency !== subtrahend.currency) {
+    throw new RangeError("Exact money values must use the same currency.");
+  }
+
+  return decimalToExactMoney(
+    subtractDecimals(
+      exactMoneyToDecimal(minuend),
+      exactMoneyToDecimal(subtrahend),
+    ),
+  );
+}
+
+export function calculateSavingsPercent(
+  savings: ExactMoney,
+  baseline: ExactMoney,
+): ExactRatio | null {
+  if (savings.currency !== baseline.currency) {
+    throw new RangeError("Exact money values must use the same currency.");
+  }
+
+  const savingsDecimal = exactMoneyToDecimal(savings);
+  const baselineDecimal = exactMoneyToDecimal(baseline);
+  if (compareDecimals(savingsDecimal, baselineDecimal) > 0) {
+    throw new RangeError("Savings cannot exceed the baseline cost.");
+  }
+  if (baselineDecimal.coeff === BIGINT_ZERO) {
+    return null;
+  }
+
+  const aligned = alignDecimals(savingsDecimal, baselineDecimal);
+  const numerator = aligned.left * BigInt(100);
+  const divisor = greatestCommonDivisor(numerator, aligned.right);
+
+  return {
+    numerator: (numerator / divisor).toString(),
+    denominator: (aligned.right / divisor).toString(),
+    unit: "percent",
   };
 }
 

@@ -4,7 +4,9 @@ import { useRef, useState, type FormEvent } from "react";
 import WorkloadEntryForm from "../components/workload-entry-form.tsx";
 import WorkloadList from "../components/workload-list.tsx";
 import AiWorkloadIntake from "../components/ai-workload-intake.tsx";
+import OptimizationOpportunityList from "../components/optimization-opportunity-list.tsx";
 import { calculatePortfolioCost } from "../lib/calculations/workload-cost.ts";
+import { evaluateModelCostOpportunities } from "../lib/optimization/evaluate-model-cost.ts";
 import {
   calculateMonthlyCost,
   parseMonthlyCostInput,
@@ -289,6 +291,11 @@ export default function MonthlyCostCalculator() {
 
   const portfolioSummary =
     entries.length > 0 ? calculatePortfolioCost(entries) : null;
+  const modelOpportunities = mode === "workloads" && portfolioSummary
+    ? portfolioSummary.items.flatMap((item) =>
+        evaluateModelCostOpportunities({ workload: item.entry }),
+      )
+    : [];
 
   const activeInputCost =
     mode === "workloads"
@@ -519,6 +526,11 @@ export default function MonthlyCostCalculator() {
                     onEdit={handleEditEntry}
                     onRemove={handleRemoveEntry}
                   />
+                  {portfolioSummary ? (
+                    <OptimizationOpportunityList
+                      opportunities={modelOpportunities}
+                    />
+                  ) : null}
                 </>
               ) : (
                 <form
@@ -732,7 +744,7 @@ export default function MonthlyCostCalculator() {
 
               <p className="relative z-[1] mt-auto mb-0 pt-[26px] text-[0.73rem] leading-[1.55] text-[#c5d5c9]">
                 {mode === "workloads"
-                  ? "Based on verified standard public rates (verified 2026-12-19). Monthly request volume is metadata only. Caching, batching, retries, and taxes are not included."
+                  ? "Based on catalog standard-rate estimates (verified 2026-12-19); conditional pricing scopes may differ. Monthly request volume is metadata only. Caching, batching, retries, and taxes are not included."
                   : "Based only on the values above. Discounts, caching, batching, retries, and taxes are not included."}
               </p>
             </aside>

@@ -1,5 +1,24 @@
 # TokenPilot Build Log
 
+## 2026-12-19 — Stage 4, Milestone 1: Model Cost Opportunities
+
+### Implementation
+- Added shared optimization result/input types and a strict model-comparison Zod schema that reuses `workloadEntrySchema`.
+- Added `calculateMonthlyCostExact`, exact decimal comparison/subtraction, and rational savings percentage helpers using the existing `BigInt` decimal representation. Existing baseline function signatures and return values remain unchanged.
+- Added a pure catalog model comparison evaluator. It reports only strictly lower-cost candidates as opportunities, returns unavailable results for unknown candidates and documented conditional pricing scopes, and includes source URLs, verification dates, and the quality/suitability warning.
+- Added pricing-applicability metadata for catalog entries whose source notes describe context, effective-date, endpoint-region, or time-of-day conditions. No prices were changed or invented.
+- Added a responsive opportunity list and calculator integration for catalog-backed workloads only. Manual custom-rate mode remains baseline-only. Display formatting preserves exact decimal digits.
+
+### Tests and verification
+- Added 11 optimization tests covering baseline agreement, exact amounts and ratios, large volumes, cheaper/equal/more-expensive candidates, unknown candidates, conditional pricing, multiple candidates, validation, zero baseline, metadata, and exact display formatting.
+- `npm run lint`: passed.
+- `npx next typegen`: passed.
+- `npm run typecheck`: passed.
+- `npm test`: passed, 50/50 tests.
+- `npm run build`: passed.
+- Node emitted existing `MODULE_TYPELESS_PACKAGE_JSON` warnings for native TypeScript test imports; tests passed.
+- No commit was created; changes remain uncommitted for review.
+
 ## 2026-12-19 — Groq AI Intake Provider Migration
 
 - Migrated the server-only workload extraction call from OpenAI to Groq's OpenAI-compatible Chat Completions endpoint: `https://api.groq.com/openai/v1/chat/completions`.

@@ -19,12 +19,17 @@ components/
   ai-workload-intake.tsx          # Client intake, editable review, and explicit confirmation flow
   workload-entry-form.tsx         # Provider/model/task/volume form with verified rate preview
   workload-list.tsx               # Added workloads list with edit/remove controls
+  optimization-opportunity-list.tsx # Source-backed model cost opportunities
 
 lib/
   pricing/models.ts               # Verified provider & model rate catalog (pure data + lookups)
   validation/workload.ts          # Zod schemas and strict string form parsing for workloads
   monthly-cost.ts                 # Core BigInt-scaled deterministic cost calculation & breakdown summation
   calculations/workload-cost.ts   # Per-workload and portfolio spend aggregation reusing monthly-cost.ts
+  optimization/types.ts           # Shared exact-money and optimization result types
+  optimization/validation.ts      # Model-comparison inputs validated against workloadEntrySchema
+  optimization/evaluate-model-cost.ts # Pure catalog-backed model cost comparison
+  optimization/format-money.ts    # Exact-money-to-display-string formatting
   ai/extract-workloads.ts         # Server-only Groq structured-output extraction service
   validation/intake.ts            # Intake request/output validation and catalog checks
 
@@ -46,6 +51,13 @@ tests/
    - `monthlyRequests` is preserved as metadata to compute optional per-request averages (`avgInputTokensPerRequest`, `avgOutputTokensPerRequest`) and portfolio request totals; it **never** multiplies already-monthly token totals.
    - `calculatePortfolioCost` aggregates per-entry breakdowns using `sumMonthlyCostBreakdowns` (`BigInt`-scaled exact decimal addition) to avoid binary floating-point drift across multiple entries.
 4. **Manual custom-rate mode**: Preserved inside `app/monthly-cost-calculator.tsx` using `parseMonthlyCostInput` and `calculateMonthlyCost` from `lib/monthly-cost.ts`.
+
+5. **Stage 4, Milestone 1 model cost opportunities**:
+  - `lib/optimization/validation.ts` validates comparison inputs using the existing `workloadEntrySchema`; candidate IDs are validated as identifiers but unknown catalog models remain explicit unavailable results.
+  - `lib/optimization/evaluate-model-cost.ts` computes exact baseline and candidate costs from catalog standard input/output prices. Only strictly lower-cost candidates are returned as available opportunities. Conditional pricing scopes return unavailable rather than a claimed saving.
+  - `lib/monthly-cost.ts` exposes additive exact-money helpers backed by its existing `BigInt` decimal representation. Existing baseline function signatures and return values are unchanged.
+  - Exact amounts remain coefficient/scale values through optimization calculations and are converted to display strings only by `lib/optimization/format-money.ts`.
+  - `components/optimization-opportunity-list.tsx` displays cost comparisons, source metadata, and the quality/suitability warning in provider-workload mode. Manual custom-rate mode remains baseline-only.
 
 ---
 

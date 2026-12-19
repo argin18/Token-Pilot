@@ -11,7 +11,7 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 | 1 | AI Workload Extraction and Validation | Completed |
 | 2 | Server-side Intake API | Completed |
 | 3 | AI Workload Intake UI | Completed |
-| 4 | Deterministic Optimization Engine | Pending |
+| 4 | Deterministic Optimization Engine | In progress (Milestone 1 complete) |
 | 5 | Results Dashboard, Lead Capture and Sharing | Pending |
 | 6 | Testing, Documentation and Deployment | Pending |
 
@@ -53,7 +53,7 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 
 ## Remaining Work
 
-- [ ] Stage 4: Optimization engine.
+- [ ] Stage 4: Optimization engine (Milestone 1 complete; remaining strategies pending).
 - [ ] Stage 5: Results dashboard.
 - [ ] Stage 5: Lead capture and backend persistence.
 - [ ] Stage 5: Shareable reports and Open Graph previews.
@@ -65,3 +65,10 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 ## Development History
 
 Update this section after completing each milestone with its date, implementation summary, verification results, and Git commit hash.
+
+### 2026-12-19 — Stage 4, Milestone 1: Model Cost Opportunities
+- Added exact-money helpers and model-comparison input validation without changing baseline cost APIs.
+- Added deterministic, catalog-backed cheaper-model opportunities with pricing references and an explicit quality/suitability warning.
+- Integrated the opportunity list into provider-workload mode; custom manual-rate mode remains baseline-only.
+- Verification: lint, Next type generation, typecheck, 50/50 tests, and production build passed.
+- Commit: not created; changes are awaiting review.
