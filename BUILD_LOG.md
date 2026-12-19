@@ -1,5 +1,22 @@
 # TokenPilot Build Log
 
+## 2026-12-19 — Stage 2 AI Workload Intake API
+
+### Implementation
+- Added `POST /api/intake` as a Node.js App Router route using the Stage 1 server-only OpenAI extraction service and existing Zod schemas.
+- The route accepts only `{ "description": string }`, rejects unknown client fields (including client-provided API configuration), validates JSON and the existing description limits, and enforces a 20 KB request-body limit.
+- Successful responses return validated extraction drafts only. OpenAI model configuration, usage metadata, raw provider responses, API keys, and upstream error detail remain server-side.
+- Added sanitized error handling for invalid requests, missing configuration, upstream authentication/rate-limit-or-quota failures, malformed output, timeouts, and unexpected upstream failures.
+- Added a fixed-window in-memory limit of five requests per minute per forwarded client IP, with `Retry-After` on local limiter rejection and a 1,000-active-client cap to bound local memory use.
+
+### Limitation
+- The rate limiter is per-process only. Serverless and horizontally scaled instances do not share its state, so it is not global protection. Forwarded IP headers also need trusted-proxy configuration. Production deployment requires shared rate-limit storage and trusted-proxy client identity configuration.
+
+### Tests
+- Added route tests for successful extraction, strict request validation, body/content-type controls, configuration errors, sanitized upstream errors, malformed AI output, timeout mapping, and local rate limiting.
+
+---
+
 ## 2026-12-18 — Monthly Cost Calculation Hardening & Verification
 
 ### What was reviewed

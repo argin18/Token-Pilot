@@ -12,6 +12,7 @@ TokenPilot separates pricing data, input validation, deterministic cost calculat
 app/
   page.tsx                        # Server Component entry point
   monthly-cost-calculator.tsx     # Client workspace orchestrating multi-provider & manual modes
+  api/intake/route.ts             # Server-only plain-English workload extraction endpoint
   globals.css                     # Design system tokens and responsive layout styles
 
 components/
@@ -23,10 +24,14 @@ lib/
   validation/workload.ts          # Zod schemas and strict string form parsing for workloads
   monthly-cost.ts                 # Core BigInt-scaled deterministic cost calculation & breakdown summation
   calculations/workload-cost.ts   # Per-workload and portfolio spend aggregation reusing monthly-cost.ts
+  ai/extract-workloads.ts         # Server-only OpenAI structured-output extraction service
+  validation/intake.ts            # Intake request/output validation and catalog checks
 
 tests/
   monthly-cost.test.mjs           # Core calculation engine and manual parser unit tests
   workload-cost.test.mjs          # Pricing catalog, Zod validation, multi-workload & precision tests
+  intake.test.mjs                 # Intake service and schema tests
+  intake-route.test.mjs           # Intake route validation, error, and limiter tests
 ```
 
 ---
@@ -43,6 +48,18 @@ tests/
 
 ---
 
+## AI Workload Intake API
+
+`POST /api/intake` accepts only a JSON object with a `description` field. It validates the existing 10–4,000-character description limit, rejects unknown request fields, enforces a 20 KB body limit, and calls the server-only Stage 1 extraction service. Successful responses return `{ "extraction": IntakeExtractionResult }`; they never return API configuration, OpenAI usage metadata, raw model output, or upstream error details.
+
+The route uses a 20-second upstream abort timeout from `lib/ai/extract-workloads.ts`, returns sanitized errors, and sets `Cache-Control: no-store` for every response. It applies a conservative fixed-window limit of five requests per minute using the forwarded client IP when available.
+
+### Rate-limit limitation
+
+The limiter is intentionally in-memory and **per process**. Its bucket map is capped at 1,000 active clients to bound local memory use. In serverless or horizontally scaled deployments, instances do not share state, so this is not global protection and must not be presented as such. Client IP headers also require trusted-proxy configuration in production. Before production exposure, replace or supplement it with a shared edge/store-backed rate limiter and trusted-proxy client identity handling.
+
+---
+
 ## Verification & CI
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main` and pull requests using Node.js 24:
@@ -50,5 +67,5 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main` and pull re
 2. `npm run lint` (`eslint`)
 3. `npx next typegen`
 4. `npm run typecheck` (`tsc --noEmit`)
-5. `npm test` (`node --test tests/*.test.mjs`)
+5. `npm test` (`node --conditions=react-server --test tests/*.test.mjs`)
 6. `npm run build` (`next build`)
