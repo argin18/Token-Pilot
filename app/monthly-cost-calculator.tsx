@@ -4,9 +4,14 @@ import { useRef, useState, type FormEvent } from "react";
 import WorkloadEntryForm from "../components/workload-entry-form.tsx";
 import WorkloadList from "../components/workload-list.tsx";
 import AiWorkloadIntake from "../components/ai-workload-intake.tsx";
+import CommittedCapacityOpportunityList from "../components/committed-capacity-opportunity-list.tsx";
 import OptimizationOpportunityList from "../components/optimization-opportunity-list.tsx";
 import { calculatePortfolioCost } from "../lib/calculations/workload-cost.ts";
+import { evaluateCommittedCapacityOpportunity } from "../lib/optimization/evaluate-committed-capacity.ts";
 import { evaluateModelCostOpportunities } from "../lib/optimization/evaluate-model-cost.ts";
+import type {
+  CommittedCapacityFormValues,
+} from "../lib/optimization/types.ts";
 import {
   calculateMonthlyCost,
   parseMonthlyCostInput,
@@ -146,6 +151,11 @@ export default function MonthlyCostCalculator() {
   );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [workloadError, setWorkloadError] = useState("");
+  const [committedCapacityDecisions, setCommittedCapacityDecisions] = useState<
+    Record<string, CommittedCapacityFormValues>
+  >({});
+  const [committedCapacityBasisErrors, setCommittedCapacityBasisErrors] =
+    useState<Record<string, string>>({});
 
   // Manual custom-rate state
   const [manualValues, setManualValues] =
@@ -270,11 +280,92 @@ export default function MonthlyCostCalculator() {
 
   const handleRemoveEntry = (id: string) => {
     setEntries((current) => current.filter((entry) => entry.id !== id));
+    setCommittedCapacityDecisions((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setCommittedCapacityBasisErrors((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
     if (editingId === id) {
       setEditingId(null);
       setWorkloadValues(createEmptyWorkloadValues());
       setWorkloadError("");
     }
+  };
+
+  const getCommittedCapacityInput = (
+    entry: WorkloadEntry,
+    decision: CommittedCapacityFormValues | undefined,
+  ) => ({
+    workload: entry,
+    eligibility: decision?.eligibility || undefined,
+    eligibilityBasis: decision?.eligibilityBasis === ""
+      ? undefined
+      : decision?.eligibilityBasis,
+  });
+
+  const validateCommittedCapacityDecision = (
+    workloadId: string,
+    decision: CommittedCapacityFormValues,
+  ) => {
+    const entry = entries.find((item) => item.id === workloadId);
+    if (!entry) {
+      return;
+    }
+
+    try {
+      evaluateCommittedCapacityOpportunity(
+        getCommittedCapacityInput(entry, decision),
+      );
+      setCommittedCapacityBasisErrors((current) => {
+        const remaining = { ...current };
+        delete remaining[workloadId];
+        return remaining;
+      });
+    } catch (error) {
+      if (error instanceof RangeError) {
+        setCommittedCapacityBasisErrors((current) => ({
+          ...current,
+          [workloadId]: error.message,
+        }));
+        return;
+      }
+
+      throw error;
+    }
+  };
+
+  const handleCommittedCapacityEligibilityChange = (
+    workloadId: string,
+    eligibility: CommittedCapacityFormValues["eligibility"],
+  ) => {
+    const decision = {
+      eligibility,
+      eligibilityBasis:
+        committedCapacityDecisions[workloadId]?.eligibilityBasis ?? "",
+    };
+    setCommittedCapacityDecisions((current) => {
+      return { ...current, [workloadId]: decision };
+    });
+    validateCommittedCapacityDecision(workloadId, decision);
+  };
+
+  const handleCommittedCapacityBasisChange = (
+    workloadId: string,
+    eligibilityBasis: string,
+  ) => {
+    const decision = {
+      eligibility: committedCapacityDecisions[workloadId]?.eligibility ?? "",
+      eligibilityBasis,
+    };
+    setCommittedCapacityDecisions((current) => {
+      return { ...current, [workloadId]: decision };
+    });
+    validateCommittedCapacityDecision(workloadId, decision);
   };
 
   const handleResetWorkloadForm = () => {
@@ -295,6 +386,17 @@ export default function MonthlyCostCalculator() {
     ? portfolioSummary.items.flatMap((item) =>
         evaluateModelCostOpportunities({ workload: item.entry }),
       )
+    : [];
+  const committedCapacityOpportunities = mode === "workloads" && portfolioSummary
+    ? portfolioSummary.items.flatMap((item) => {
+        const decision = committedCapacityDecisions[item.entry.id];
+        if (committedCapacityBasisErrors[item.entry.id]) {
+          return [];
+        }
+        return evaluateCommittedCapacityOpportunity(
+          getCommittedCapacityInput(item.entry, decision),
+        );
+      })
     : [];
 
   const activeInputCost =
@@ -527,9 +629,19 @@ export default function MonthlyCostCalculator() {
                     onRemove={handleRemoveEntry}
                   />
                   {portfolioSummary ? (
-                    <OptimizationOpportunityList
-                      opportunities={modelOpportunities}
-                    />
+                    <>
+                      <OptimizationOpportunityList
+                        opportunities={modelOpportunities}
+                      />
+                      <CommittedCapacityOpportunityList
+                        items={portfolioSummary.items}
+                        opportunities={committedCapacityOpportunities}
+                        decisions={committedCapacityDecisions}
+                        basisErrors={committedCapacityBasisErrors}
+                        onEligibilityChange={handleCommittedCapacityEligibilityChange}
+                        onEligibilityBasisChange={handleCommittedCapacityBasisChange}
+                      />
+                    </>
                   ) : null}
                 </>
               ) : (

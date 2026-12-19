@@ -23,3 +23,15 @@ export const optimizationInputSchema = z
       seenModelIds.add(modelId);
     }
   });
+
+export const committedCapacityInputSchema = z
+  .object({
+    workload: workloadEntrySchema,
+    eligibility: z.enum(["eligible", "ineligible", "unknown"]).optional(),
+    eligibilityBasis: z
+      .string()
+      .trim()
+      .min(1, "Eligibility basis cannot be empty when provided.")
+      .optional(),
+  })
+  .strict();

@@ -11,7 +11,7 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 | 1 | AI Workload Extraction and Validation | Completed |
 | 2 | Server-side Intake API | Completed |
 | 3 | AI Workload Intake UI | Completed |
-| 4 | Deterministic Optimization Engine | In progress (Milestone 1 complete) |
+| 4 | Deterministic Optimization Engine | In progress (Milestones 1–2 complete; 2 of 6 milestones complete) |
 | 5 | Results Dashboard, Lead Capture and Sharing | Pending |
 | 6 | Testing, Documentation and Deployment | Pending |
 
@@ -53,7 +53,11 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 
 ## Remaining Work
 
-- [ ] Stage 4: Optimization engine (Milestone 1 complete; remaining strategies pending).
+- [ ] Stage 4: Optimization engine (Milestones 1–2 complete; 2 of 6 milestones complete).
+  - [ ] Prompt Caching.
+  - [ ] Batch Processing.
+  - [ ] Selected Plans and Portfolio Integration.
+  - [ ] Final Verification and Documentation.
 - [ ] Stage 5: Results dashboard.
 - [ ] Stage 5: Lead capture and backend persistence.
 - [ ] Stage 5: Shareable reports and Open Graph previews.
@@ -71,4 +75,11 @@ Update this section after completing each milestone with its date, implementatio
 - Added deterministic, catalog-backed cheaper-model opportunities with pricing references and an explicit quality/suitability warning.
 - Integrated the opportunity list into provider-workload mode; custom manual-rate mode remains baseline-only.
 - Verification: lint, Next type generation, typecheck, 50/50 tests, and production build passed.
-- Commit: not created; changes are awaiting review.
+- Commit: `3e7b947 feat: add model cost optimization opportunities`.
+
+### 2026-12-19 — Stage 4, Milestone 2: Committed Capacity Optimization
+- Added deterministic committed-capacity opportunities that require an explicit eligibility decision and non-empty basis; unknown or missing input returns `needs_input`, and ineligible workloads report no savings.
+- Applied the assignment-assumed illustrative 20% discount with exact `BigInt` decimal arithmetic for 80% optimized cost and 20% potential savings. Conditional baseline pricing returns unavailable without a savings claim.
+- Added per-workload eligibility state, accessible whitespace-only basis validation, exact-fraction scale safety bounds, focused tests, and final code review.
+- Verification: lint, Next type generation, typecheck, 6 test files with 0 failures, diff check, and webpack production build passed. Standard Turbopack build remains blocked by the environment's process/port restriction during CSS compilation.
+- Commit: not created; implementation, testing, and final review are complete and ready to commit.

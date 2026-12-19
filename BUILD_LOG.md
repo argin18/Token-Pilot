@@ -1,5 +1,24 @@
 # TokenPilot Build Log
 
+## 2026-12-19 — Stage 4, Milestone 2: Committed Capacity Optimization
+
+### Implementation
+- Added a deterministic committed-capacity evaluator with explicit per-workload eligibility and eligibility-basis inputs. `eligible` with a basis calculates an opportunity; `ineligible` returns no savings; `unknown` or missing eligibility/basis returns `needs_input`.
+- Applied the assignment-assumed illustrative 20% discount only: exact `BigInt` decimal arithmetic calculates 80% optimized cost and 20% potential savings. This is disclosed as an assignment assumption, not verified provider eligibility or contract pricing.
+- Preserved pricing safety: workloads with conditional catalog pricing return `unavailable` without a committed-capacity savings claim.
+- Added per-workload eligibility state separate from workload usage, preserving it through edits and removing it with deleted workloads. The provider-workload UI collects the decision and basis, while custom manual-rate mode remains unchanged.
+- Added whitespace-only basis validation with an accessible inline error display. Added exact-fraction multiplication support with a terminating-decimal requirement and a bounded denominator-scale check to prevent excessive processing.
+
+### Tests and verification
+- Added optimization tests for exact terminating and non-terminating fractions, scale-bound rejection, explicit eligibility states, missing input, whitespace validation, zero usage, independent workload evaluation, conditional pricing, and exact savings reconciliation.
+- `npm run lint`: passed.
+- `npx next typegen`: passed.
+- `npm run typecheck`: passed.
+- `npm test`: passed, 6 test files, 0 failures.
+- `git diff --check`: passed.
+- `npx next build --webpack`: passed.
+- `npm run build`: blocked by the environment's Turbopack process/port restriction during CSS compilation; it was not reported as a successful standard build.
+
 ## 2026-12-19 — Stage 4, Milestone 1: Model Cost Opportunities
 
 ### Implementation
@@ -17,7 +36,7 @@
 - `npm test`: passed, 50/50 tests.
 - `npm run build`: passed.
 - Node emitted existing `MODULE_TYPELESS_PACKAGE_JSON` warnings for native TypeScript test imports; tests passed.
-- No commit was created; changes remain uncommitted for review.
+- Commit: `3e7b947 feat: add model cost optimization opportunities`.
 
 ## 2026-12-19 — Groq AI Intake Provider Migration
 

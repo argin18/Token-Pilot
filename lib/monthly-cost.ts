@@ -50,6 +50,7 @@ const BIGINT_ZERO = BigInt(0);
 const BIGINT_TEN = BigInt(10);
 const MAX_EXACT_MONEY_DIGITS = 1000;
 const MAX_EXACT_MONEY_SCALE = 1000;
+const MAX_EXACT_FRACTION_SCALE = MAX_EXACT_MONEY_SCALE;
 
 function normalizeZero(value: number): number {
   return value === 0 ? 0 : value;
@@ -400,6 +401,78 @@ export function subtractExactMoney(
       exactMoneyToDecimal(subtrahend),
     ),
   );
+}
+
+export function multiplyExactMoneyByFraction(
+  value: ExactMoney,
+  numerator: bigint,
+  denominator: bigint,
+): ExactMoney {
+  if (
+    typeof numerator !== "bigint" ||
+    typeof denominator !== "bigint" ||
+    numerator < BIGINT_ZERO ||
+    denominator <= BIGINT_ZERO
+  ) {
+    throw new RangeError(
+      "Exact money fractions require a non-negative numerator and positive denominator.",
+    );
+  }
+
+  const decimal = exactMoneyToDecimal(value);
+  if (decimal.coeff === BIGINT_ZERO || numerator === BIGINT_ZERO) {
+    return { coefficient: "0", scale: 0, currency: "USD" };
+  }
+
+  const fractionDivisor = greatestCommonDivisor(numerator, denominator);
+  const reducedNumerator = numerator / fractionDivisor;
+  let reducedDenominator = denominator / fractionDivisor;
+
+  const coefficientDivisor = greatestCommonDivisor(
+    decimal.coeff,
+    reducedDenominator,
+  );
+  const coefficient = decimal.coeff / coefficientDivisor;
+  reducedDenominator /= coefficientDivisor;
+
+  let twos = 0;
+  let fives = 0;
+  while (reducedDenominator % BigInt(2) === BIGINT_ZERO) {
+    reducedDenominator /= BigInt(2);
+    twos += 1;
+    if (twos > MAX_EXACT_FRACTION_SCALE) {
+      throw new RangeError(
+        "Exact money fraction scale exceeds the supported limit.",
+      );
+    }
+  }
+  while (reducedDenominator % BigInt(5) === BIGINT_ZERO) {
+    reducedDenominator /= BigInt(5);
+    fives += 1;
+    if (fives > MAX_EXACT_FRACTION_SCALE) {
+      throw new RangeError(
+        "Exact money fraction scale exceeds the supported limit.",
+      );
+    }
+  }
+  if (reducedDenominator !== BigInt(1)) {
+    throw new RangeError(
+      "Exact money fraction must produce a terminating decimal; rounding is not supported.",
+    );
+  }
+
+  const additionalScale = Math.max(twos, fives);
+  const factor =
+    BigInt(2) ** BigInt(additionalScale - twos) *
+    BigInt(5) ** BigInt(additionalScale - fives);
+  const result = decimalToExactMoney({
+    coeff: coefficient * reducedNumerator * factor,
+    exp: decimal.exp - additionalScale,
+  });
+
+  // Retain the same bounds enforced for caller-supplied ExactMoney values.
+  exactMoneyToDecimal(result);
+  return result;
 }
 
 export function calculateSavingsPercent(
