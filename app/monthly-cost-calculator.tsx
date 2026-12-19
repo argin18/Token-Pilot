@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import WorkloadEntryForm from "../components/workload-entry-form.tsx";
 import WorkloadList from "../components/workload-list.tsx";
+import AiWorkloadIntake from "../components/ai-workload-intake.tsx";
 import { calculatePortfolioCost } from "../lib/calculations/workload-cost.ts";
 import {
   calculateMonthlyCost,
@@ -237,6 +238,13 @@ export default function MonthlyCostCalculator() {
 
       throw error;
     }
+  };
+
+  const handleConfirmIntakeDraft = (values: WorkloadEntryFormValues) => {
+    const newId = `workload-${nextEntryIdRef.current}`;
+    const newEntry = parseWorkloadEntryForm(values, newId);
+    nextEntryIdRef.current += 1;
+    setEntries((current) => [...current, newEntry]);
   };
 
   const handleEditEntry = (entry: WorkloadEntry) => {
@@ -492,6 +500,7 @@ export default function MonthlyCostCalculator() {
 
               {mode === "workloads" ? (
                 <>
+                  <AiWorkloadIntake onConfirmDraft={handleConfirmIntakeDraft} />
                   <WorkloadEntryForm
                     values={workloadValues}
                     editingId={editingId}

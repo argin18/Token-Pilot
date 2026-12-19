@@ -1,5 +1,24 @@
 # TokenPilot Build Log
 
+## 2026-12-19 — Groq AI Intake Provider Migration
+
+- Migrated the server-only workload extraction call from OpenAI to Groq's OpenAI-compatible Chat Completions endpoint: `https://api.groq.com/openai/v1/chat/completions`.
+- The service now requires `GROQ_API_KEY` and `GROQ_INTAKE_MODEL`; `.env.example` configures the supported strict Structured Outputs model `openai/gpt-oss-20b` without a secret.
+- Preserved the existing prompt, strict `response_format.json_schema`, 20-second timeout, sanitized error handling, Zod validation, local route rate limiting, and explicit UI review requirements.
+- Verified against Groq documentation that `openai/gpt-oss-20b` supports strict JSON Schema Structured Outputs. Groq plan availability and free-tier limits are account-dependent.
+
+---
+
+## 2026-12-19 — Stage 3 AI Workload Intake UI
+
+- Added an AI Intake panel to provider-workload mode without changing the custom manual-rate mode.
+- Users can submit plain-English descriptions to `/api/intake`, view loading and sanitized validation/API/timeout/rate-limit failures, and review returned drafts.
+- Each draft is fully editable, preserves missing numeric fields as blanks, can be removed, and requires an explicit confirmation checkbox before existing workload validation adds it to the calculator.
+- Added privacy messaging that descriptions go to the TokenPilot server and OpenAI for extraction and should not include secrets or sensitive customer data.
+- Added review-flow tests covering missing-value preservation, safe catalog defaults, and final validation through the existing workload parser.
+
+---
+
 ## 2026-12-19 — Stage 2 AI Workload Intake API
 
 ### Implementation

@@ -16,6 +16,7 @@ app/
   globals.css                     # Design system tokens and responsive layout styles
 
 components/
+  ai-workload-intake.tsx          # Client intake, editable review, and explicit confirmation flow
   workload-entry-form.tsx         # Provider/model/task/volume form with verified rate preview
   workload-list.tsx               # Added workloads list with edit/remove controls
 
@@ -24,7 +25,7 @@ lib/
   validation/workload.ts          # Zod schemas and strict string form parsing for workloads
   monthly-cost.ts                 # Core BigInt-scaled deterministic cost calculation & breakdown summation
   calculations/workload-cost.ts   # Per-workload and portfolio spend aggregation reusing monthly-cost.ts
-  ai/extract-workloads.ts         # Server-only OpenAI structured-output extraction service
+  ai/extract-workloads.ts         # Server-only Groq structured-output extraction service
   validation/intake.ts            # Intake request/output validation and catalog checks
 
 tests/
@@ -50,13 +51,17 @@ tests/
 
 ## AI Workload Intake API
 
-`POST /api/intake` accepts only a JSON object with a `description` field. It validates the existing 10–4,000-character description limit, rejects unknown request fields, enforces a 20 KB body limit, and calls the server-only Stage 1 extraction service. Successful responses return `{ "extraction": IntakeExtractionResult }`; they never return API configuration, OpenAI usage metadata, raw model output, or upstream error details.
+`POST /api/intake` accepts only a JSON object with a `description` field. It validates the existing 10–4,000-character description limit, rejects unknown request fields, enforces a 20 KB body limit, and calls the server-only Groq extraction service. Successful responses return `{ "extraction": IntakeExtractionResult }`; they never return API configuration, Groq usage metadata, raw model output, or upstream error details.
 
 The route uses a 20-second upstream abort timeout from `lib/ai/extract-workloads.ts`, returns sanitized errors, and sets `Cache-Control: no-store` for every response. It applies a conservative fixed-window limit of five requests per minute using the forwarded client IP when available.
 
 ### Rate-limit limitation
 
 The limiter is intentionally in-memory and **per process**. Its bucket map is capped at 1,000 active clients to bound local memory use. In serverless or horizontally scaled deployments, instances do not share state, so this is not global protection and must not be presented as such. Client IP headers also require trusted-proxy configuration in production. Before production exposure, replace or supplement it with a shared edge/store-backed rate limiter and trusted-proxy client identity handling.
+
+## AI Intake Review Flow
+
+In provider-workload mode, the client submits a plain-English description to `POST /api/intake` and renders only the API's validated extraction drafts. Users can edit every provider, verified model, task type, input/output token total, and request total. Missing values remain blank; the client never estimates them. Each draft must be explicitly confirmed and pass the existing `parseWorkloadEntryForm` validation before it becomes a calculator workload. Descriptions are sent to the TokenPilot server and Groq for extraction, so the UI warns users not to enter secrets or sensitive customer data.
 
 ---
 

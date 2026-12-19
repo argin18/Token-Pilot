@@ -17,12 +17,12 @@ import {
   type IntakeExtractionResult,
 } from "../validation/intake.ts";
 
-const DEFAULT_OPENAI_CHAT_COMPLETIONS_URL =
-  "https://api.openai.com/v1/chat/completions";
+const DEFAULT_GROQ_CHAT_COMPLETIONS_URL =
+  "https://api.groq.com/openai/v1/chat/completions";
 const DEFAULT_TIMEOUT_MS = 20_000;
-export const OPENAI_INTAKE_MAX_COMPLETION_TOKENS = 2400;
+export const GROQ_INTAKE_MAX_COMPLETION_TOKENS = 2400;
 
-export type OpenAiUsage = {
+export type GroqUsage = {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
@@ -31,15 +31,15 @@ export type OpenAiUsage = {
 export type ExtractWorkloadsSuccess = {
   extraction: IntakeExtractionResult;
   model: string;
-  usage: OpenAiUsage | null;
+  usage: GroqUsage | null;
 };
 
-export type IntakeConfig = {
+export type GroqIntakeConfig = {
   apiKey: string;
   model: string;
 };
 
-export type ExtractWorkloadsOptions = {
+export type ExtractWorkloadsWithGroqOptions = {
   apiKey?: string;
   model?: string;
   endpointUrl?: string;
@@ -143,24 +143,24 @@ export const INTAKE_JSON_SCHEMA = {
   },
 } as const;
 
-export function requireIntakeConfig(
+export function requireGroqIntakeConfig(
   env: Record<string, string | undefined> = process.env,
-): IntakeConfig {
-  const apiKey = env.OPENAI_API_KEY?.trim() ?? "";
+): GroqIntakeConfig {
+  const apiKey = env.GROQ_API_KEY?.trim() ?? "";
   if (apiKey.length === 0) {
     throw new IntakeServiceError(
       503,
       "missing_api_key",
-      "OpenAI API key is not configured on the server.",
+      "Groq API key is not configured on the server.",
     );
   }
 
-  const model = env.OPENAI_INTAKE_MODEL?.trim() ?? "";
+  const model = env.GROQ_INTAKE_MODEL?.trim() ?? "";
   if (model.length === 0) {
     throw new IntakeServiceError(
       503,
       "missing_intake_model",
-      "OPENAI_INTAKE_MODEL is not configured on the server.",
+      "GROQ_INTAKE_MODEL is not configured on the server.",
     );
   }
 
@@ -189,7 +189,7 @@ export function buildIntakeSystemPrompt(): string {
   ].join("\n");
 }
 
-function parseOpenAiUsage(rawUsage: unknown): OpenAiUsage | null {
+function parseGroqUsage(rawUsage: unknown): GroqUsage | null {
   if (!rawUsage || typeof rawUsage !== "object") {
     return null;
   }
@@ -216,9 +216,9 @@ function parseOpenAiUsage(rawUsage: unknown): OpenAiUsage | null {
   return null;
 }
 
-export async function extractWorkloadsWithOpenAI(
+export async function extractWorkloadsWithGroq(
   rawDescription: string,
-  options: ExtractWorkloadsOptions = {},
+  options: ExtractWorkloadsWithGroqOptions = {},
 ): Promise<ExtractWorkloadsSuccess> {
   const requestCheck = intakeRequestSchema.safeParse({
     description: rawDescription,
@@ -234,19 +234,19 @@ export async function extractWorkloadsWithOpenAI(
 
   const envConfig =
     options.apiKey !== undefined && options.model !== undefined
-      ? requireIntakeConfig({
-          OPENAI_API_KEY: options.apiKey,
-          OPENAI_INTAKE_MODEL: options.model,
+      ? requireGroqIntakeConfig({
+          GROQ_API_KEY: options.apiKey,
+          GROQ_INTAKE_MODEL: options.model,
         })
-      : requireIntakeConfig({
-          OPENAI_API_KEY: options.apiKey ?? process.env.OPENAI_API_KEY,
-          OPENAI_INTAKE_MODEL:
-            options.model ?? process.env.OPENAI_INTAKE_MODEL,
+      : requireGroqIntakeConfig({
+          GROQ_API_KEY: options.apiKey ?? process.env.GROQ_API_KEY,
+          GROQ_INTAKE_MODEL:
+            options.model ?? process.env.GROQ_INTAKE_MODEL,
         });
 
   const fetcher = options.fetcher ?? fetch;
   const endpointUrl =
-    options.endpointUrl ?? DEFAULT_OPENAI_CHAT_COMPLETIONS_URL;
+    options.endpointUrl ?? DEFAULT_GROQ_CHAT_COMPLETIONS_URL;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const controller = new AbortController();
@@ -263,7 +263,7 @@ export async function extractWorkloadsWithOpenAI(
       body: JSON.stringify({
         model: envConfig.model,
         temperature: 0,
-        max_completion_tokens: OPENAI_INTAKE_MAX_COMPLETION_TOKENS,
+        max_completion_tokens: GROQ_INTAKE_MAX_COMPLETION_TOKENS,
         messages: [
           {
             role: "system",
@@ -394,6 +394,6 @@ export async function extractWorkloadsWithOpenAI(
   return {
     extraction,
     model: envConfig.model,
-    usage: parseOpenAiUsage(record?.usage),
+    usage: parseGroqUsage(record?.usage),
   };
 }

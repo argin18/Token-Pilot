@@ -72,7 +72,7 @@ Do not assume a command exists before checking package.json.
 3. **Never double-count savings.** Optimization strategies must be applied in a clearly defined sequence with explicit assumptions.
 4. **Never trust AI output.** Validate all extracted workload data using Zod before using it.
 5. **Never expose secrets.** API keys, database credentials, and email credentials must remain server-side.
-6. **Never expose OpenAI API keys in frontend code.** Do not use NEXT_PUBLIC\_ for private credentials.
+6. **Never expose Groq API keys in frontend code.** Do not use NEXT_PUBLIC\_ for private credentials.
 7. **Never fabricate customer interviews or benchmark results.**
 8. **Keep pricing data separate from cost calculation logic.**
 9. **Make assumptions visible.** Users must understand what is estimated, inferred, or assumed.
@@ -97,7 +97,7 @@ Do not assume a command exists before checking package.json.
 | Database      | PostgreSQL (Neon)      |
 | ORM           | Prisma                 |
 | Validation    | Zod                    |
-| AI            | OpenAI API             |
+| AI            | Groq API               |
 | Charts        | Recharts               |
 | Email         | Resend                 |
 | Testing       | Vitest                 |
@@ -109,7 +109,8 @@ Do not assume a command exists before checking package.json.
 | Variable       | Purpose                                         |
 | -------------- | ----------------------------------------------- |
 | DATABASE_URL   | PostgreSQL connection                           |
-| OPENAI_API_KEY | Server-side OpenAI API access                   |
+| GROQ_API_KEY   | Server-side Groq API access                     |
+| GROQ_INTAKE_MODEL | Server-side Groq model for workload extraction |
 | RESEND_API_KEY | Transactional email                             |
 | APP_URL        | Application base URL                            |
 | CRON_SECRET    | Protect scheduled internal jobs, if implemented |
@@ -366,7 +367,7 @@ Do not disable ESLint or TypeScript rules simply to make the build pass.
 
 ## 10. AI integration rules
 
-OpenAI is used for plain-English workload extraction.
+Groq is used for plain-English workload extraction.
 
 ### Allowed responsibilities
 
@@ -388,7 +389,7 @@ OpenAI is used for plain-English workload extraction.
 ### Validation
 
 1. Receive user input.
-2. Send a constrained extraction request to OpenAI.
+2. Send a constrained extraction request to Groq.
 3. Parse structured output.
 4. Validate it with Zod.
 5. Show extracted values to the user.
@@ -469,7 +470,7 @@ Every important financial metric should have a clear label and unit.
 
 ### Reliability
 
-- Handle OpenAI failures.
+- Handle Groq failures.
 - Handle database failures.
 - Provide manual input fallback.
 - Avoid duplicate report creation where practical.
@@ -522,7 +523,7 @@ Never hide important limitations from users.
 ### Add an AI extraction field
 
 1. Update the extraction schema.
-2. Update the OpenAI prompt.
+2. Update the Groq extraction prompt.
 3. Update Zod validation.
 4. Update the manual input interface if applicable.
 5. Add extraction and validation tests.

@@ -3,10 +3,10 @@ import test from "node:test";
 
 import {
   IntakeServiceError,
-  OPENAI_INTAKE_MAX_COMPLETION_TOKENS,
+  GROQ_INTAKE_MAX_COMPLETION_TOKENS,
   buildIntakeSystemPrompt,
-  extractWorkloadsWithOpenAI,
-  requireIntakeConfig,
+  extractWorkloadsWithGroq,
+  requireGroqIntakeConfig,
 } from "../lib/ai/extract-workloads.ts";
 import {
   intakeRequestSchema,
@@ -31,9 +31,9 @@ test("intakeRequestSchema rejects empty, short, or oversized descriptions", () =
   assert.equal(valid.success, true);
 });
 
-test("requireIntakeConfig enforces OPENAI_API_KEY and OPENAI_INTAKE_MODEL without fallback", () => {
+test("requireGroqIntakeConfig enforces GROQ_API_KEY and GROQ_INTAKE_MODEL without fallback", () => {
   assert.throws(
-    () => requireIntakeConfig({ OPENAI_INTAKE_MODEL: "gpt-test-model" }),
+    () => requireGroqIntakeConfig({ GROQ_INTAKE_MODEL: "openai/gpt-oss-20b" }),
     (error) =>
       error instanceof IntakeServiceError &&
       error.statusCode === 503 &&
@@ -41,7 +41,7 @@ test("requireIntakeConfig enforces OPENAI_API_KEY and OPENAI_INTAKE_MODEL withou
   );
 
   assert.throws(
-    () => requireIntakeConfig({ OPENAI_API_KEY: "sk-test" }),
+    () => requireGroqIntakeConfig({ GROQ_API_KEY: "gsk-test" }),
     (error) =>
       error instanceof IntakeServiceError &&
       error.statusCode === 503 &&
@@ -49,13 +49,13 @@ test("requireIntakeConfig enforces OPENAI_API_KEY and OPENAI_INTAKE_MODEL withou
   );
 
   assert.deepEqual(
-    requireIntakeConfig({
-      OPENAI_API_KEY: " sk-test ",
-      OPENAI_INTAKE_MODEL: " configured-openai-model ",
+    requireGroqIntakeConfig({
+      GROQ_API_KEY: " gsk-test ",
+      GROQ_INTAKE_MODEL: " openai/gpt-oss-20b ",
     }),
     {
-      apiKey: "sk-test",
-      model: "configured-openai-model",
+      apiKey: "gsk-test",
+      model: "openai/gpt-oss-20b",
     },
   );
 });
@@ -191,11 +191,13 @@ test("buildIntakeSystemPrompt includes verified catalog IDs and prohibits cost c
   assert.match(prompt, /groq\/gpt-oss-120b/);
 });
 
-test("extractWorkloadsWithOpenAI sends strict json_schema request and validates response", async () => {
+test("extractWorkloadsWithGroq sends strict json_schema request and validates response", async () => {
   let capturedBody = null;
   let capturedAuthHeader = null;
+  let capturedUrl = null;
 
-  const mockFetch = async (_url, init) => {
+  const mockFetch = async (url, init) => {
+    capturedUrl = url;
     capturedBody = JSON.parse(init.body);
     capturedAuthHeader = init.headers.Authorization;
 
@@ -234,22 +236,26 @@ test("extractWorkloadsWithOpenAI sends strict json_schema request and validates 
     );
   };
 
-  const result = await extractWorkloadsWithOpenAI(
+  const result = await extractWorkloadsWithGroq(
     "I use GPT-4o for customer support. Every month I process around 2 million input tokens, 500,000 output tokens, and 20,000 requests.",
     {
-      apiKey: "sk-unit-test",
-      model: "configured-model-id",
+      apiKey: "gsk-unit-test",
+      model: "openai/gpt-oss-20b",
       fetcher: mockFetch,
     },
   );
 
-  assert.equal(capturedAuthHeader, "Bearer sk-unit-test");
-  assert.equal(capturedBody.model, "configured-model-id");
+  assert.equal(capturedAuthHeader, "Bearer gsk-unit-test");
+  assert.equal(
+    capturedUrl,
+    "https://api.groq.com/openai/v1/chat/completions",
+  );
+  assert.equal(capturedBody.model, "openai/gpt-oss-20b");
   assert.equal(capturedBody.response_format.type, "json_schema");
   assert.equal(capturedBody.response_format.json_schema.strict, true);
   assert.equal(
     capturedBody.max_completion_tokens,
-    OPENAI_INTAKE_MAX_COMPLETION_TOKENS,
+    GROQ_INTAKE_MAX_COMPLETION_TOKENS,
   );
   assert.equal(
     capturedBody.response_format.json_schema.schema.properties.workloads.maxItems,
@@ -265,19 +271,19 @@ test("extractWorkloadsWithOpenAI sends strict json_schema request and validates 
   });
 });
 
-test("extractWorkloadsWithOpenAI sanitizes upstream HTTP and schema errors without leaking secrets", async () => {
+test("extractWorkloadsWithGroq sanitizes upstream HTTP and schema errors without leaking secrets", async () => {
   await assert.rejects(
     () =>
-      extractWorkloadsWithOpenAI(
+      extractWorkloadsWithGroq(
         "I use OpenAI for customer support with 1M input tokens per month.",
         {
-          apiKey: "sk-secret-key-must-never-leak",
-          model: "configured-model-id",
+          apiKey: "gsk-secret-key-must-never-leak",
+          model: "openai/gpt-oss-20b",
           fetcher: async () =>
             new Response(
               JSON.stringify({
                 error: {
-                  message: "Incorrect API key sk-secret-key-must-never-leak",
+                  message: "Incorrect API key gsk-secret-key-must-never-leak",
                 },
               }),
               { status: 401 },
@@ -287,16 +293,16 @@ test("extractWorkloadsWithOpenAI sanitizes upstream HTTP and schema errors witho
     (error) =>
       error instanceof IntakeServiceError &&
       error.statusCode === 502 &&
-      !error.message.includes("sk-secret-key-must-never-leak"),
+      !error.message.includes("gsk-secret-key-must-never-leak"),
   );
 
   await assert.rejects(
     () =>
-      extractWorkloadsWithOpenAI(
+      extractWorkloadsWithGroq(
         "I use OpenAI for customer support with 1M input tokens per month.",
         {
-          apiKey: "sk-unit-test",
-          model: "configured-model-id",
+          apiKey: "gsk-unit-test",
+          model: "openai/gpt-oss-20b",
           fetcher: async () => new Response("rate limited", { status: 429 }),
         },
       ),
@@ -306,11 +312,11 @@ test("extractWorkloadsWithOpenAI sanitizes upstream HTTP and schema errors witho
 
   await assert.rejects(
     () =>
-      extractWorkloadsWithOpenAI(
+      extractWorkloadsWithGroq(
         "I use OpenAI for customer support with 1M input tokens per month.",
         {
-          apiKey: "sk-unit-test",
-          model: "configured-model-id",
+          apiKey: "gsk-unit-test",
+          model: "openai/gpt-oss-20b",
           fetcher: async () =>
             new Response(
               JSON.stringify({
@@ -431,8 +437,8 @@ test("intake schemas bound draft collections and user-facing text", () => {
   );
 });
 
-test("extractWorkloadsWithOpenAI handles refusal, malformed responses, timeout, and upstream failures", async () => {
-  const options = { apiKey: "sk-unit-test", model: "configured-model-id" };
+test("extractWorkloadsWithGroq handles refusal, malformed responses, timeout, and upstream failures", async () => {
+  const options = { apiKey: "gsk-unit-test", model: "openai/gpt-oss-20b" };
 
   const rejectedCases = [
     {
@@ -474,7 +480,7 @@ test("extractWorkloadsWithOpenAI handles refusal, malformed responses, timeout, 
   for (const { code, fetcher } of rejectedCases) {
     await assert.rejects(
       () =>
-        extractWorkloadsWithOpenAI(
+        extractWorkloadsWithGroq(
           "I use GPT-6.2 Sol for support with monthly totals.",
           { ...options, fetcher },
         ),
@@ -484,7 +490,7 @@ test("extractWorkloadsWithOpenAI handles refusal, malformed responses, timeout, 
 
   await assert.rejects(
     () =>
-      extractWorkloadsWithOpenAI(
+      extractWorkloadsWithGroq(
         "I use GPT-6.2 Sol for support with monthly totals.",
         {
           ...options,

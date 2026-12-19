@@ -1,6 +1,6 @@
 import {
   IntakeServiceError,
-  extractWorkloadsWithOpenAI,
+  extractWorkloadsWithGroq,
 } from "../../../lib/ai/extract-workloads.ts";
 import { intakeRequestSchema } from "../../../lib/validation/intake.ts";
 
@@ -191,7 +191,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await extractWorkloadsWithOpenAI(parsedRequest.data.description);
+    const result = await extractWorkloadsWithGroq(parsedRequest.data.description);
     return response({ extraction: result.extraction }, 200);
   } catch (error) {
     if (error instanceof IntakeServiceError) {

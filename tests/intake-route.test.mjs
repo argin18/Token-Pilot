@@ -4,8 +4,8 @@ import test from "node:test";
 import { POST } from "../app/api/intake/route.ts";
 
 const originalFetch = globalThis.fetch;
-const originalApiKey = process.env.OPENAI_API_KEY;
-const originalModel = process.env.OPENAI_INTAKE_MODEL;
+const originalApiKey = process.env.GROQ_API_KEY;
+const originalModel = process.env.GROQ_INTAKE_MODEL;
 
 function createRequest(body, ip, headers = {}) {
   return new Request("http://localhost/api/intake", {
@@ -20,8 +20,8 @@ function createRequest(body, ip, headers = {}) {
 }
 
 function configureIntakeEnvironment() {
-  process.env.OPENAI_API_KEY = "sk-route-test";
-  process.env.OPENAI_INTAKE_MODEL = "configured-route-test-model";
+  process.env.GROQ_API_KEY = "gsk-route-test";
+  process.env.GROQ_INTAKE_MODEL = "openai/gpt-oss-20b";
 }
 
 function validExtractionResponse() {
@@ -58,14 +58,14 @@ function validExtractionResponse() {
 test.after(() => {
   globalThis.fetch = originalFetch;
   if (originalApiKey === undefined) {
-    delete process.env.OPENAI_API_KEY;
+    delete process.env.GROQ_API_KEY;
   } else {
-    process.env.OPENAI_API_KEY = originalApiKey;
+    process.env.GROQ_API_KEY = originalApiKey;
   }
   if (originalModel === undefined) {
-    delete process.env.OPENAI_INTAKE_MODEL;
+    delete process.env.GROQ_INTAKE_MODEL;
   } else {
-    process.env.OPENAI_INTAKE_MODEL = originalModel;
+    process.env.GROQ_INTAKE_MODEL = originalModel;
   }
 });
 
@@ -89,7 +89,7 @@ test("POST /api/intake returns validated extraction data without configuration",
 
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
-  assert.equal(capturedBody.model, "configured-route-test-model");
+  assert.equal(capturedBody.model, "openai/gpt-oss-20b");
   assert.equal(capturedBody.messages.at(-1).content.includes("2M monthly"), true);
 
   const payload = await response.json();
@@ -137,8 +137,8 @@ test("POST /api/intake rejects malformed, oversized, and client-configured reque
 });
 
 test("POST /api/intake sanitizes missing configuration and upstream failures", async () => {
-  delete process.env.OPENAI_API_KEY;
-  delete process.env.OPENAI_INTAKE_MODEL;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.GROQ_INTAKE_MODEL;
   const missingConfig = await POST(
     createRequest(
       { description: "I use GPT-6.2 Sol for monthly support requests." },
@@ -157,7 +157,7 @@ test("POST /api/intake sanitizes missing configuration and upstream failures", a
 
   for (const [status, expectedCode] of upstreamCases) {
     globalThis.fetch = async () =>
-      new Response("upstream detail sk-route-test", { status });
+      new Response("upstream detail gsk-route-test", { status });
     const upstream = await POST(
       createRequest(
         { description: "I use GPT-6.2 Sol for monthly support requests." },
@@ -166,7 +166,7 @@ test("POST /api/intake sanitizes missing configuration and upstream failures", a
     );
     const payload = await upstream.json();
     assert.equal(payload.error.code, expectedCode);
-    assert.equal(JSON.stringify(payload).includes("sk-route-test"), false);
+    assert.equal(JSON.stringify(payload).includes("gsk-route-test"), false);
   }
 
   globalThis.fetch = async () =>

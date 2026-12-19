@@ -3,12 +3,14 @@ import { z } from "zod";
 import {
   MODEL_CATALOG,
   PROVIDERS,
+  getModelsByProvider,
   getModelById,
   type ProviderId,
 } from "../pricing/models.ts";
 import {
   WORKLOAD_TASK_TYPES,
   workloadEntrySchema,
+  type WorkloadEntryFormValues,
   type WorkloadTaskType,
 } from "./workload.ts";
 
@@ -114,6 +116,32 @@ export type IntakeExtractionResult = {
   drafts: ExtractedWorkloadDraft[];
   summaryIssues: string[];
 };
+
+export function createDraftFormValues(
+  draft: ExtractedWorkloadDraft,
+): WorkloadEntryFormValues {
+  const provider = draft.provider ?? PROVIDERS[0].id;
+  const providerModels = getModelsByProvider(provider);
+  const selectedModel =
+    draft.modelId !== null &&
+    providerModels.some((model) => model.id === draft.modelId)
+    ? draft.modelId
+    : (providerModels[0]?.id ?? "");
+
+  return {
+    provider,
+    modelId: selectedModel,
+    taskType: draft.taskType ?? WORKLOAD_TASK_TYPES[0].id,
+    monthlyInputTokens:
+      draft.monthlyInputTokens === null ? "" : String(draft.monthlyInputTokens),
+    monthlyOutputTokens:
+      draft.monthlyOutputTokens === null
+        ? ""
+        : String(draft.monthlyOutputTokens),
+    monthlyRequests:
+      draft.monthlyRequests === null ? "" : String(draft.monthlyRequests),
+  };
+}
 
 function uniqueNonEmptyStrings(values: readonly string[]): string[] {
   const seen = new Set<string>();
