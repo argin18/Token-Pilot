@@ -26,3 +26,41 @@
 - `npm run lint`: passed with no errors.
 - `npm run typecheck`: passed (`tsc --noEmit`).
 - `npm run build`: Next.js production build succeeded (`/` and `/_not-found` prerendered).
+
+---
+
+## 2026-12-19 — CI Workflow & Multi-Provider Workload Input
+
+### CI Configuration (`.github/workflows/ci.yml`)
+- Added GitHub Actions workflow running on `push` to `main` and `pull_request` using Node.js 24 with npm dependency caching (`package-lock.json`).
+- Runs `npm ci`, `npm run lint`, `npx next typegen`, `npm run typecheck`, `npm test`, and `npm run build` with read-only `contents: read` permissions and no exposed secrets.
+
+### Multi-Provider Workload Input Implementation
+1. **Verified Pricing Catalog (`lib/pricing/models.ts`)**:
+   - Added verified public per-1M-token USD pricing across six provider categories (`openai`, `anthropic`, `google_gemini`, `mistral`, `deepseek`, `groq`) organized by `flagship`, `mid-tier`, and `small` tiers.
+   - Included only models with verified published self-serve rates (2 active V4 models for DeepSeek; 2 self-serve production open-weight models for Groq), with source URLs and `2026-12-19` verification dates recorded in `PRICING_SOURCES.md` and `MODEL_TIERS.md`.
+2. **Validation & Deterministic Multi-Workload Engine (`lib/validation/workload.ts`, `lib/calculations/workload-cost.ts`, `lib/monthly-cost.ts`)**:
+   - Added Zod schemas (`workloadEntrySchema`, `workloadListSchema`) and strict raw-form parsing (`parseWorkloadEntryForm`) validating provider/model alignment, task types, and non-negative safe integers.
+   - Added `sumMonthlyCostBreakdowns` in `lib/monthly-cost.ts` using `BigInt`-scaled decimal addition so multi-workload totals avoid binary floating-point drift.
+   - Added `calculateWorkloadCost` and `calculatePortfolioCost` reusing `calculateMonthlyCost`, keeping `monthlyRequests` strictly as metadata (never multiplying already-monthly token totals).
+   - Enabled `allowImportingTsExtensions` in `tsconfig.json` so `.ts` relative imports resolve identically under `tsc --noEmit`, Next.js Turbopack, and Node.js 24 native test execution.
+3. **UI Components (`components/workload-entry-form.tsx`, `components/workload-list.tsx`, `app/monthly-cost-calculator.tsx`, `app/globals.css`)**:
+   - Built provider-filtered model selector with tier grouping and verified rate card preview, task type selector, monthly token/request inputs, and add/edit/remove workload list.
+   - Added portfolio monthly spend summary alongside the preserved `Custom manual rates` calculator mode.
+4. **Tests & Documentation (`tests/workload-cost.test.mjs`, `ARCHITECTURE.md`, `MODEL_TIERS.md`, `PRICING_SOURCES.md`)**:
+   - Added automated tests for catalog metadata integrity, Zod validation, provider-model mismatch rejection, request-volume non-double-counting, multi-provider aggregation, edit/remove recalculation, and decimal summation precision.
+
+### Verification
+- `npm run lint`: passed (`eslint`).
+- `npx next typegen` + `npm run typecheck`: passed (`tsc --noEmit`).
+- `npm run test`: 20/20 tests passed (`0` failed across `tests/monthly-cost.test.mjs` and `tests/workload-cost.test.mjs`).
+- `npm run build`: Next.js production build succeeded (`/` and `/_not-found` prerendered).
+
+### Tailwind CSS Migration
+- Migrated component styling from `app/globals.css` (reduced from 1,235 lines to 116 lines) directly into Tailwind v4 utility classes across:
+  1. `components/workload-list.tsx`
+  2. `components/workload-entry-form.tsx`
+  3. `app/monthly-cost-calculator.tsx`
+- Moved project palette tokens (`--color-paper`, `--color-sidebar`, `--color-surface`, `--color-ink`, `--color-muted`, `--color-line`, `--color-green`, `--color-green-soft`, `--color-orange`, `--color-yellow`) into `@theme` and wrapped global resets and `:focus-visible` accessibility rules in `@layer base`.
+- Kept only global ruled-paper `body` styling, `@keyframes rise-in` / `.animate-rise-in`, `.result-panel-hatch::after` (`clip-path` diagonal accent), and `@media (prefers-reduced-motion: reduce)` in `app/globals.css`.
+- Re-verified `npm run lint`, `npx next typegen`, `npm run typecheck`, `npm test` (20/20 passed), and `npm run build` with zero changes to calculation or pricing logic.

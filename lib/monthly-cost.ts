@@ -221,3 +221,42 @@ export function calculateMonthlyCost(
     totalCost,
   };
 }
+
+export function sumMonthlyCostBreakdowns(
+  breakdowns: readonly MonthlyCostBreakdown[],
+): MonthlyCostBreakdown {
+  let inputSum: DecimalValue = { coeff: BIGINT_ZERO, exp: 0 };
+  let outputSum: DecimalValue = { coeff: BIGINT_ZERO, exp: 0 };
+
+  for (const item of breakdowns) {
+    if (
+      !item ||
+      typeof item !== "object" ||
+      ![item.inputCost, item.outputCost, item.totalCost].every(
+        (val) => Number.isFinite(val) && val >= 0,
+      )
+    ) {
+      throw new RangeError(
+        "Cost breakdowns must contain finite, non-negative values.",
+      );
+    }
+
+    inputSum = addDecimals(inputSum, toDecimal(item.inputCost));
+    outputSum = addDecimals(outputSum, toDecimal(item.outputCost));
+  }
+
+  const totalSum = addDecimals(inputSum, outputSum);
+  const inputCost = decimalToNumber(inputSum);
+  const outputCost = decimalToNumber(outputSum);
+  const totalCost = decimalToNumber(totalSum);
+
+  if (![inputCost, outputCost, totalCost].every(Number.isFinite)) {
+    throw new RangeError("Aggregated costs must remain finite values.");
+  }
+
+  return {
+    inputCost,
+    outputCost,
+    totalCost,
+  };
+}
