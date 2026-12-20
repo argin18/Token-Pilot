@@ -8,6 +8,13 @@ import {
   supportsReliableBatchProcessing,
 } from "../lib/optimization/evaluate-batch-processing.ts";
 import {
+  checkStrategyCompatibility,
+  evaluatePortfolioCombinedPlan,
+  evaluateWorkloadCombinedPlan,
+  reconcilePortfolioPlanSelections,
+  reconcileWorkloadPlanSelection,
+} from "../lib/optimization/evaluate-combined-plan.ts";
+import {
   INTELLIGENT_ROUTING_DISCLAIMER,
   INTELLIGENT_ROUTING_SAME_TOKEN_MIX_ASSUMPTION,
   evaluateIntelligentRoutingOpportunity,
@@ -29,6 +36,7 @@ import {
   calculateMonthlyCostExact,
   calculateMonthlyCost,
   calculateSavingsPercent,
+  compareExactMoney,
   multiplyExactMoneyByFraction,
   subtractExactMoney,
   sumExactMoney,
@@ -1427,4 +1435,598 @@ test("explicitly ineligible routing returns ineligible immediately without requi
     scale: 1,
     currency: "USD",
   });
+});
+
+test("combined plan matches each standalone strategy alone and no-selection baseline", () => {
+  const workload = groqWorkload({
+    id: "combined-standalone",
+    monthlyInputTokens: 1_000_000,
+    monthlyOutputTokens: 1_000_000,
+  });
+  const modelOpps = evaluateModelCostOpportunities({
+    workload,
+    candidateModelIds: ["groq/gpt-oss-20b"],
+  });
+  const committedOpp = evaluateCommittedCapacityOpportunity({
+    workload,
+    eligibility: "eligible",
+    eligibilityBasis: "Committed contract.",
+  });
+  const cachingOpp = evaluatePromptCachingOpportunity({
+    workload,
+    monthlyCachedReadInputTokens: 500_000,
+  });
+  const batchOpp = evaluateBatchProcessingOpportunity({
+    workload,
+    eligibility: "eligible",
+    eligibilityBasis: "Async batch.",
+  });
+  const routingOpp = evaluateIntelligentRoutingOpportunity({
+    workload,
+    eligibility: "eligible",
+    eligibilityBasis: "50% to 20B.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 50,
+  });
+
+  const noSelection = evaluateWorkloadCombinedPlan({
+    workload,
+    modelOpportunities: modelOpps,
+  });
+  assert.deepEqual(noSelection.baselineMonthlyCost, {
+    coefficient: "104",
+    scale: 2,
+    currency: "USD",
+  });
+  assert.deepEqual(
+    noSelection.projectedMonthlyCost,
+    noSelection.baselineMonthlyCost,
+  );
+  assert.deepEqual(noSelection.savingsAmount, {
+    coefficient: "0",
+    scale: 0,
+    currency: "USD",
+  });
+  assert.equal(noSelection.appliedSteps.length, 0);
+
+  const m1Only = evaluateWorkloadCombinedPlan({
+    workload,
+    selection: {
+      workloadId: workload.id,
+      primary: { strategy: "model_cost", candidateModelId: "groq/gpt-oss-20b" },
+      includeCommittedCapacity: false,
+    },
+    modelOpportunities: modelOpps,
+  });
+  assert.equal(
+    compareExactMoney(
+      m1Only.projectedMonthlyCost,
+      modelOpps[0].comparison.optimizedMonthlyCost,
+    ),
+    0,
+  );
+
+  const m2Only = evaluateWorkloadCombinedPlan({
+    workload,
+    selection: {
+      workloadId: workload.id,
+      primary: null,
+      includeCommittedCapacity: true,
+    },
+    modelOpportunities: modelOpps,
+    committedCapacityOpportunity: committedOpp,
+  });
+  assert.equal(
+    compareExactMoney(
+      m2Only.projectedMonthlyCost,
+      committedOpp.comparison.optimizedMonthlyCost,
+    ),
+    0,
+  );
+
+  const m3Only = evaluateWorkloadCombinedPlan({
+    workload,
+    selection: {
+      workloadId: workload.id,
+      primary: { strategy: "prompt_caching" },
+      includeCommittedCapacity: false,
+    },
+    modelOpportunities: modelOpps,
+    promptCachingOpportunity: cachingOpp,
+  });
+  assert.equal(
+    compareExactMoney(
+      m3Only.projectedMonthlyCost,
+      cachingOpp.comparison.optimizedMonthlyCost,
+    ),
+    0,
+  );
+
+  const m4Only = evaluateWorkloadCombinedPlan({
+    workload,
+    selection: {
+      workloadId: workload.id,
+      primary: { strategy: "batch" },
+      includeCommittedCapacity: false,
+    },
+    modelOpportunities: modelOpps,
+    batchOpportunity: batchOpp,
+  });
+  assert.equal(
+    compareExactMoney(
+      m4Only.projectedMonthlyCost,
+      batchOpp.comparison.optimizedMonthlyCost,
+    ),
+    0,
+  );
+
+  const m5Only = evaluateWorkloadCombinedPlan({
+    workload,
+    selection: {
+      workloadId: workload.id,
+      primary: { strategy: "intelligent_routing" },
+      includeCommittedCapacity: false,
+    },
+    modelOpportunities: modelOpps,
+    routingOpportunity: routingOpp,
+  });
+  assert.equal(
+    compareExactMoney(
+      m5Only.projectedMonthlyCost,
+      routingOpp.comparison.optimizedMonthlyCost,
+    ),
+    0,
+  );
+});
+
+test("combined plan calculates M4+M2 ($1.04 -> $0.52 -> $0.416) and M1/M3/M5+M2 sequentially", () => {
+  const workload = groqWorkload({
+    id: "combined-seq",
+    monthlyInputTokens: 1_000_000,
+    monthlyOutputTokens: 1_000_000,
+  });
+  const modelOpps = evaluateModelCostOpportunities({
+    workload,
+    candidateModelIds: ["groq/gpt-oss-20b"],
+  });
+  const committedOpp = evaluateCommittedCapacityOpportunity({
+    workload,
+    eligibility: "eligible",
+    eligibilityBasis: "Committed contract.",
+  });
+  const cachingOpp = evaluatePromptCachingOpportunity({
+    workload,
+    monthlyCachedReadInputTokens: 500_000,
+  });
+  const batchOpp = evaluateBatchProcessingOpportunity({
+    workload,
+    eligibility: "eligible",
+    eligibilityBasis: "Async batch.",
+  });
+  const routingOpp = evaluateIntelligentRoutingOpportunity({
+    workload,
+    eligibility: "eligible",
+    eligibilityBasis: "50% to 20B.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 50,
+  });
+
+  // Exact M4 + M2: $1.04 -> $0.52 -> $0.416 (saving $0.624 = 60%, not 70%)
+  const m4PlusM2 = evaluateWorkloadCombinedPlan({
+    workload,
+    selection: {
+      workloadId: workload.id,
+      primary: { strategy: "batch" },
+      includeCommittedCapacity: true,
+    },
+    modelOpportunities: modelOpps,
+    batchOpportunity: batchOpp,
+    committedCapacityOpportunity: committedOpp,
+  });
+  assert.deepEqual(m4PlusM2.baselineMonthlyCost, {
+    coefficient: "104",
+    scale: 2,
+    currency: "USD",
+  });
+  assert.deepEqual(m4PlusM2.projectedMonthlyCost, {
+    coefficient: "416",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.deepEqual(m4PlusM2.savingsAmount, {
+    coefficient: "624",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.deepEqual(m4PlusM2.savingsPercent, {
+    numerator: "60",
+    denominator: "1",
+    unit: "percent",
+  });
+  assert.equal(m4PlusM2.appliedSteps.length, 2);
+  assert.deepEqual(m4PlusM2.appliedSteps[0].incrementalSavings, {
+    coefficient: "52",
+    scale: 2,
+    currency: "USD",
+  });
+  assert.deepEqual(m4PlusM2.appliedSteps[1].incrementalSavings, {
+    coefficient: "104",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.equal(
+    compareExactMoney(
+      sumExactMoney(m4PlusM2.appliedSteps.map((s) => s.incrementalSavings)),
+      m4PlusM2.savingsAmount,
+    ),
+    0,
+  );
+
+  // M1 + M2, M3 + M2, M5 + M2 sequential checks + invariant
+  for (const [primary, extra] of [
+    [
+      { strategy: "model_cost", candidateModelId: "groq/gpt-oss-20b" },
+      {},
+    ],
+    [{ strategy: "prompt_caching" }, { promptCachingOpportunity: cachingOpp }],
+    [{ strategy: "intelligent_routing" }, { routingOpportunity: routingOpp }],
+  ]) {
+    const plan = evaluateWorkloadCombinedPlan({
+      workload,
+      selection: {
+        workloadId: workload.id,
+        primary,
+        includeCommittedCapacity: true,
+      },
+      modelOpportunities: modelOpps,
+      committedCapacityOpportunity: committedOpp,
+      ...extra,
+    });
+    assert.equal(plan.appliedSteps.length, 2);
+    assert.equal(
+      compareExactMoney(
+        sumExactMoney(plan.appliedSteps.map((s) => s.incrementalSavings)),
+        plan.savingsAmount,
+      ),
+      0,
+    );
+    assert.equal(
+      compareExactMoney(
+        plan.appliedSteps[1].costAfter,
+        multiplyExactMoneyByFraction(plan.appliedSteps[0].costAfter, 80n, 100n),
+      ),
+      0,
+    );
+  }
+});
+
+test("combined plan rejects every incompatible strategy pair and non-available selections", () => {
+  const incompatiblePairs = [
+    ["model_cost", "intelligent_routing"],
+    ["prompt_caching", "batch"],
+    ["model_cost", "prompt_caching"],
+    ["model_cost", "batch"],
+    ["intelligent_routing", "prompt_caching"],
+    ["intelligent_routing", "batch"],
+    ["model_cost", "model_cost"],
+  ];
+
+  for (const pair of incompatiblePairs) {
+    const result = checkStrategyCompatibility(pair);
+    assert.equal(result.compatible, false);
+    assert.ok(result.conflicts.length > 0);
+  }
+
+  // Compatible pairs with M2
+  for (const stageA of [
+    "model_cost",
+    "prompt_caching",
+    "batch",
+    "intelligent_routing",
+  ]) {
+    const result = checkStrategyCompatibility([stageA, "committed_capacity"]);
+    assert.equal(result.compatible, true);
+  }
+
+  // Non-available selections (needs_input, ineligible, unavailable) must never claim savings
+  const workload = groqWorkload();
+  const needsInputBatch = evaluateBatchProcessingOpportunity({ workload });
+  const ineligibleCommitted = evaluateCommittedCapacityOpportunity({
+    workload,
+    eligibility: "ineligible",
+    eligibilityBasis: "No contract.",
+  });
+  const unavailableCaching = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({
+      provider: "google_gemini",
+      modelId: "google_gemini/gemini-2.5-flash-lite",
+    }),
+    monthlyCachedReadInputTokens: 100_000,
+  });
+
+  const rejected = evaluateWorkloadCombinedPlan({
+    workload,
+    selection: {
+      workloadId: workload.id,
+      primary: { strategy: "batch" },
+      includeCommittedCapacity: true,
+    },
+    modelOpportunities: [],
+    batchOpportunity: needsInputBatch,
+    committedCapacityOpportunity: ineligibleCommitted,
+    promptCachingOpportunity: unavailableCaching,
+  });
+  assert.equal(rejected.appliedSteps.length, 0);
+  assert.deepEqual(rejected.savingsAmount, {
+    coefficient: "0",
+    scale: 0,
+    currency: "USD",
+  });
+  assert.equal(rejected.removedSelectionReasons.length, 2);
+});
+
+test("combined plan reconciles stale selections, aggregates portfolios with untouched & conditional workloads, and handles zero tokens", () => {
+  const groqItem = groqWorkload({
+    id: "p-groq",
+    monthlyInputTokens: 1_000_000,
+    monthlyOutputTokens: 1_000_000,
+  });
+  const untouchedItem = groqWorkload({
+    id: "p-untouched",
+    provider: "anthropic",
+    modelId: "anthropic/claude-sonnet-5-5",
+    monthlyInputTokens: 1_000_000,
+    monthlyOutputTokens: 0,
+  });
+  const conditionalItem = groqWorkload({
+    id: "p-conditional",
+    provider: "openai",
+    modelId: "openai/gpt-6.3-astra",
+    monthlyInputTokens: 1_000_000,
+    monthlyOutputTokens: 0,
+  });
+  const zeroItem = groqWorkload({
+    id: "p-zero",
+    monthlyInputTokens: 0,
+    monthlyOutputTokens: 0,
+  });
+
+  // Stale selection reconciliation when prompt caching drops to 0 (ineligible)
+  const reconciled = reconcileWorkloadPlanSelection({
+    workloadId: groqItem.id,
+    selection: {
+      workloadId: groqItem.id,
+      primary: { strategy: "prompt_caching" },
+      includeCommittedCapacity: true,
+    },
+    modelOpportunities: [],
+    promptCachingOpportunity: evaluatePromptCachingOpportunity({
+      workload: groqItem,
+      monthlyCachedReadInputTokens: 0,
+    }),
+    committedCapacityOpportunity: evaluateCommittedCapacityOpportunity({
+      workload: groqItem,
+      eligibility: "eligible",
+      eligibilityBasis: "Active contract.",
+    }),
+  });
+  assert.equal(reconciled.selection.primary, null);
+  assert.equal(reconciled.selection.includeCommittedCapacity, true);
+  assert.equal(reconciled.removedReasons.length, 1);
+
+  const portfolio = evaluatePortfolioCombinedPlan([
+    {
+      workload: groqItem,
+      selection: {
+        workloadId: groqItem.id,
+        primary: { strategy: "batch" },
+        includeCommittedCapacity: true,
+      },
+      modelOpportunities: [],
+      batchOpportunity: evaluateBatchProcessingOpportunity({
+        workload: groqItem,
+        eligibility: "eligible",
+        eligibilityBasis: "Async batch.",
+      }),
+      committedCapacityOpportunity: evaluateCommittedCapacityOpportunity({
+        workload: groqItem,
+        eligibility: "eligible",
+        eligibilityBasis: "Active contract.",
+      }),
+    },
+    {
+      workload: untouchedItem,
+      modelOpportunities: [],
+    },
+    {
+      workload: conditionalItem,
+      selection: {
+        workloadId: conditionalItem.id,
+        primary: { strategy: "batch" },
+        includeCommittedCapacity: true,
+      },
+      modelOpportunities: [],
+      batchOpportunity: evaluateBatchProcessingOpportunity({
+        workload: conditionalItem,
+        eligibility: "eligible",
+        eligibilityBasis: "Async batch.",
+      }),
+      committedCapacityOpportunity: evaluateCommittedCapacityOpportunity({
+        workload: conditionalItem,
+        eligibility: "eligible",
+        eligibilityBasis: "Active contract.",
+      }),
+    },
+  ]);
+
+  // Baseline: $1.04 + $2.00 + $8.00 = $11.04
+  // Projected: $0.416 + $2.00 + $8.00 = $10.416
+  // Monthly savings: $0.624; Annual savings: $7.488
+  assert.equal(portfolio.hasConditionalBaselineWorkloads, true);
+  assert.equal(portfolio.hasUnverifiedContractStacking, true);
+  assert.deepEqual(portfolio.totalBaselineMonthlyCost, {
+    coefficient: "1104",
+    scale: 2,
+    currency: "USD",
+  });
+  assert.deepEqual(portfolio.totalProjectedMonthlyCost, {
+    coefficient: "10416",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.deepEqual(portfolio.totalMonthlySavings, {
+    coefficient: "624",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.deepEqual(portfolio.totalAnnualSavings, {
+    coefficient: "7488",
+    scale: 3,
+    currency: "USD",
+  });
+
+  // Zero-token / zero-baseline case
+  const zeroPortfolio = evaluatePortfolioCombinedPlan([
+    { workload: zeroItem, modelOpportunities: [] },
+  ]);
+  assert.equal(zeroPortfolio.totalSavingsPercent, null);
+  assert.equal(zeroPortfolio.workloads[0].savingsPercent, null);
+});
+
+test("persistent combined-plan reconciliation removes stale selections, preserves valid state, and disables conditional baselines", () => {
+  const standardWorkload = groqWorkload({
+    id: "std-1",
+    monthlyInputTokens: 1_000_000,
+    monthlyOutputTokens: 1_000_000,
+  });
+  const conditionalWorkload = groqWorkload({
+    id: "cond-1",
+    provider: "openai",
+    modelId: "openai/gpt-6.3-astra",
+    monthlyInputTokens: 1_000_000,
+    monthlyOutputTokens: 0,
+  });
+
+  const validModelOpps = evaluateModelCostOpportunities({
+    workload: standardWorkload,
+    candidateModelIds: ["groq/gpt-oss-20b"],
+  });
+  const validCommitted = evaluateCommittedCapacityOpportunity({
+    workload: standardWorkload,
+    eligibility: "eligible",
+    eligibilityBasis: "Contract covers workload.",
+  });
+
+  const validSelections = {
+    [standardWorkload.id]: {
+      workloadId: standardWorkload.id,
+      primary: { strategy: "model_cost", candidateModelId: "groq/gpt-oss-20b" },
+      includeCommittedCapacity: true,
+    },
+  };
+
+  // Valid selections must not trigger unnecessary state updates
+  const noOp = reconcilePortfolioPlanSelections(
+    [
+      {
+        workload: standardWorkload,
+        modelOpportunities: validModelOpps,
+        committedCapacityOpportunity: validCommitted,
+      },
+    ],
+    validSelections,
+  );
+  assert.equal(noOp.changed, false);
+  assert.equal(noOp.nextSelections, validSelections);
+  assert.deepEqual(noOp.removedReasonsByWorkload, {});
+
+  // Conditional-baseline workload receives no applied steps and zero savings even if a selection existed
+  const conditionalResult = evaluateWorkloadCombinedPlan({
+    workload: conditionalWorkload,
+    selection: {
+      workloadId: conditionalWorkload.id,
+      primary: { strategy: "batch" },
+      includeCommittedCapacity: true,
+    },
+    modelOpportunities: [],
+    batchOpportunity: evaluateBatchProcessingOpportunity({
+      workload: conditionalWorkload,
+      eligibility: "eligible",
+      eligibilityBasis: "Async.",
+    }),
+    committedCapacityOpportunity: evaluateCommittedCapacityOpportunity({
+      workload: conditionalWorkload,
+      eligibility: "eligible",
+      eligibilityBasis: "Contract.",
+    }),
+  });
+  assert.equal(conditionalResult.hasConditionalBaseline, true);
+  assert.equal(conditionalResult.appliedSteps.length, 0);
+  assert.deepEqual(conditionalResult.savingsAmount, {
+    coefficient: "0",
+    scale: 0,
+    currency: "USD",
+  });
+
+  // Stale primary (batch becomes ineligible) and stale committed-capacity (ineligible) are removed
+  const staleBoth = reconcilePortfolioPlanSelections(
+    [
+      {
+        workload: standardWorkload,
+        modelOpportunities: validModelOpps,
+        batchOpportunity: evaluateBatchProcessingOpportunity({
+          workload: standardWorkload,
+          eligibility: "ineligible",
+          eligibilityBasis: "Streaming required.",
+        }),
+        committedCapacityOpportunity: evaluateCommittedCapacityOpportunity({
+          workload: standardWorkload,
+          eligibility: "ineligible",
+          eligibilityBasis: "Not covered.",
+        }),
+      },
+    ],
+    {
+      [standardWorkload.id]: {
+        workloadId: standardWorkload.id,
+        primary: { strategy: "batch" },
+        includeCommittedCapacity: true,
+      },
+    },
+  );
+  assert.equal(staleBoth.changed, true);
+  assert.equal(staleBoth.nextSelections[standardWorkload.id], undefined);
+  assert.equal(staleBoth.removedReasonsByWorkload[standardWorkload.id]?.length, 2);
+
+  // Stale routing / prompt caching removed while valid committed capacity is preserved
+  const staleRoutingOnly = reconcilePortfolioPlanSelections(
+    [
+      {
+        workload: standardWorkload,
+        modelOpportunities: validModelOpps,
+        routingOpportunity: evaluateIntelligentRoutingOpportunity({
+          workload: standardWorkload,
+          eligibility: "ineligible",
+        }),
+        committedCapacityOpportunity: validCommitted,
+      },
+    ],
+    {
+      [standardWorkload.id]: {
+        workloadId: standardWorkload.id,
+        primary: { strategy: "intelligent_routing" },
+        includeCommittedCapacity: true,
+      },
+    },
+  );
+  assert.equal(staleRoutingOnly.changed, true);
+  assert.deepEqual(staleRoutingOnly.nextSelections[standardWorkload.id], {
+    workloadId: standardWorkload.id,
+    primary: null,
+    includeCommittedCapacity: true,
+  });
+  assert.equal(
+    staleRoutingOnly.removedReasonsByWorkload[standardWorkload.id]?.length,
+    1,
+  );
 });

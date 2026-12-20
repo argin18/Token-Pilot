@@ -24,6 +24,7 @@ components/
   prompt-caching-opportunity-list.tsx # Observed cached-read prompt-caching opportunity cards
   batch-processing-opportunity-list.tsx # Explicit-eligibility asynchronous batch-processing cards
   intelligent-routing-opportunity-list.tsx # Rule-based routing cost simulation cards
+  combined-optimization-plan.tsx  # Sequential Stage A -> Stage B combined portfolio optimization plan
 
 lib/
   pricing/models.ts               # Verified provider & model rate catalog (pure data + lookups)
@@ -37,6 +38,7 @@ lib/
   optimization/evaluate-prompt-caching.ts # Pure observed cached-read prompt-caching evaluator
   optimization/evaluate-batch-processing.ts # Pure explicit-eligibility batch-processing evaluator
   optimization/evaluate-intelligent-routing.ts # Pure rule-based routing cost simulation evaluator
+  optimization/evaluate-combined-plan.ts # Pure sequential combined optimization plan evaluator
   optimization/format-money.ts    # Exact-money-to-display-string formatting
   ai/extract-workloads.ts         # Server-only Groq structured-output extraction service
   validation/intake.ts            # Intake request/output validation and catalog checks
@@ -86,6 +88,12 @@ tests/
   - `lib/optimization/validation.ts` adds `intelligentRoutingInputSchema` requiring explicit `eligibility`, non-empty trimmed `eligibilityBasis`, a distinct `targetModelId`, and an integer `routedSharePercent` in `0..99` (`100%` is rejected because full model migration is covered by Milestone 1).
   - `lib/optimization/evaluate-intelligent-routing.ts` exports `evaluateIntelligentRoutingOpportunity`, `supportsReliableIntelligentRouting`, `parseOptionalRoutedSharePercent`, and `reconcileIntelligentRoutingFormState`. It simulates split costs deterministically using exact `BigInt` helpers (`multiplyExactMoneyByFraction`, `sumExactMoney`, `subtractExactMoney`), gates conditional primary/target models to `unavailable`, marks `0%`, `ineligible`, zero-token, and non-cheaper splits as `ineligible`, and discloses both simulation-only status (no live routing) and the same-token-mix assumption.
   - `components/intelligent-routing-opportunity-list.tsx` and `app/monthly-cost-calculator.tsx` keep per-workload routing state isolated, reconcile edits against updated workload models, display the same-token-mix limitation prominently on available cards, and leave manual custom-rate mode and M1–M4 behavior unchanged.
+
+9. **Stage 4, Milestone 6 combined optimization plan**:
+  - `lib/optimization/evaluate-combined-plan.ts` exports `checkStrategyCompatibility`, `reconcileWorkloadPlanSelection`, `evaluateWorkloadCombinedPlan`, and `evaluatePortfolioCombinedPlan`.
+  - Each workload applies at most one available Stage A strategy (`model_cost`, `prompt_caching`, `batch`, or `intelligent_routing`) followed optionally by Stage B (`committed_capacity` at `80/100` of remaining Stage A spend), verifying via `compareExactMoney` that incremental step savings reconcile to total savings.
+  - Portfolio totals include every workload (including untouched and conditional-baseline workloads, which claim `$0` verified savings and are flagged as conditional estimates) and compute exact monthly and 12-month annualized savings.
+  - `components/combined-optimization-plan.tsx` and `app/monthly-cost-calculator.tsx` keep per-workload selections isolated, surface stale-selection removal reasons, display sequential before/after step breakdowns and unverified M2 stacking disclosures, and leave manual custom-rate mode and M1–M5 behavior unchanged.
 
 ---
 

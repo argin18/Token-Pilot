@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import WorkloadEntryForm from "../components/workload-entry-form.tsx";
 import WorkloadList from "../components/workload-list.tsx";
 import AiWorkloadIntake from "../components/ai-workload-intake.tsx";
 import BatchProcessingOpportunityList from "../components/batch-processing-opportunity-list.tsx";
+import CombinedOptimizationPlan from "../components/combined-optimization-plan.tsx";
 import CommittedCapacityOpportunityList from "../components/committed-capacity-opportunity-list.tsx";
 import IntelligentRoutingOpportunityList from "../components/intelligent-routing-opportunity-list.tsx";
 import OptimizationOpportunityList from "../components/optimization-opportunity-list.tsx";
@@ -15,6 +16,10 @@ import {
   reconcileBatchProcessingFormState,
   supportsReliableBatchProcessing,
 } from "../lib/optimization/evaluate-batch-processing.ts";
+import {
+  evaluatePortfolioCombinedPlan,
+  reconcilePortfolioPlanSelections,
+} from "../lib/optimization/evaluate-combined-plan.ts";
 import { evaluateCommittedCapacityOpportunity } from "../lib/optimization/evaluate-committed-capacity.ts";
 import {
   evaluateIntelligentRoutingOpportunity,
@@ -33,7 +38,10 @@ import type {
   BatchProcessingFormValues,
   CommittedCapacityFormValues,
   IntelligentRoutingFormValues,
+  OptimizationOpportunity,
+  PrimaryOptimizationSelection,
   PromptCachingFormValues,
+  WorkloadPlanSelection,
 } from "../lib/optimization/types.ts";
 import {
   calculateMonthlyCost,
@@ -196,6 +204,12 @@ export default function MonthlyCostCalculator() {
   >({});
   const [routingErrors, setRoutingErrors] = useState<
     Record<string, string>
+  >({});
+  const [planSelections, setPlanSelections] = useState<
+    Record<string, WorkloadPlanSelection>
+  >({});
+  const [planRemovedReasons, setPlanRemovedReasons] = useState<
+    Record<string, readonly string[]>
   >({});
 
   // Manual custom-rate state
@@ -464,6 +478,16 @@ export default function MonthlyCostCalculator() {
       delete remaining[id];
       return remaining;
     });
+    setPlanSelections((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setPlanRemovedReasons((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
     if (editingId === id) {
       setEditingId(null);
       setWorkloadValues(createEmptyWorkloadValues());
@@ -705,6 +729,51 @@ export default function MonthlyCostCalculator() {
     }
   };
 
+  const handlePlanPrimaryChange = (
+    workloadId: string,
+    primary: PrimaryOptimizationSelection | null,
+  ) => {
+    setPlanSelections((current) => ({
+      ...current,
+      [workloadId]: {
+        workloadId,
+        primary,
+        includeCommittedCapacity:
+          current[workloadId]?.includeCommittedCapacity ?? false,
+      },
+    }));
+    setPlanRemovedReasons((current) => {
+      if (!(workloadId in current)) {
+        return current;
+      }
+      const remaining = { ...current };
+      delete remaining[workloadId];
+      return remaining;
+    });
+  };
+
+  const handlePlanCommittedCapacityToggle = (
+    workloadId: string,
+    includeCommittedCapacity: boolean,
+  ) => {
+    setPlanSelections((current) => ({
+      ...current,
+      [workloadId]: {
+        workloadId,
+        primary: current[workloadId]?.primary ?? null,
+        includeCommittedCapacity,
+      },
+    }));
+    setPlanRemovedReasons((current) => {
+      if (!(workloadId in current)) {
+        return current;
+      }
+      const remaining = { ...current };
+      delete remaining[workloadId];
+      return remaining;
+    });
+  };
+
   const handleResetWorkloadForm = () => {
     setWorkloadValues({
       provider: defaultProviderId,
@@ -827,6 +896,99 @@ export default function MonthlyCostCalculator() {
         }
       })
     : [];
+
+  const modelOpportunitiesByWorkload: Record<
+    string,
+    readonly OptimizationOpportunity[]
+  > = {};
+  for (const opportunity of modelOpportunities) {
+    modelOpportunitiesByWorkload[opportunity.workloadId] = [
+      ...(modelOpportunitiesByWorkload[opportunity.workloadId] ?? []),
+      opportunity,
+    ];
+  }
+  const promptCachingByWorkload = Object.fromEntries(
+    promptCachingOpportunities.map((opportunity) => [
+      opportunity.workloadId,
+      opportunity,
+    ]),
+  );
+  const batchByWorkload = Object.fromEntries(
+    batchProcessingOpportunities.map((opportunity) => [
+      opportunity.workloadId,
+      opportunity,
+    ]),
+  );
+  const routingByWorkload = Object.fromEntries(
+    intelligentRoutingOpportunities.map((opportunity) => [
+      opportunity.workloadId,
+      opportunity,
+    ]),
+  );
+  const committedCapacityByWorkload = Object.fromEntries(
+    committedCapacityOpportunities.map((opportunity) => [
+      opportunity.workloadId,
+      opportunity,
+    ]),
+  );
+  const combinedPlanInputs = useMemo(
+    () =>
+      mode === "workloads" && portfolioSummary
+        ? portfolioSummary.items.map((item) => ({
+            workload: item.entry,
+            selection: planSelections[item.entry.id],
+            removedSelectionReasons: planRemovedReasons[item.entry.id],
+            modelOpportunities:
+              modelOpportunitiesByWorkload[item.entry.id] ?? [],
+            promptCachingOpportunity: promptCachingByWorkload[item.entry.id],
+            batchOpportunity: batchByWorkload[item.entry.id],
+            routingOpportunity: routingByWorkload[item.entry.id],
+            committedCapacityOpportunity:
+              committedCapacityByWorkload[item.entry.id],
+          }))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      mode,
+      entries,
+      committedCapacityDecisions,
+      committedCapacityBasisErrors,
+      promptCachingValues,
+      promptCachingErrors,
+      batchDecisions,
+      batchBasisErrors,
+      routingValues,
+      routingErrors,
+      planSelections,
+      planRemovedReasons,
+    ],
+  );
+
+  useEffect(() => {
+    if (mode !== "workloads" || combinedPlanInputs.length === 0) {
+      return;
+    }
+
+    const reconciled = reconcilePortfolioPlanSelections(
+      combinedPlanInputs,
+      planSelections,
+    );
+    if (!reconciled.changed) {
+      return;
+    }
+
+    setPlanSelections(reconciled.nextSelections);
+    if (Object.keys(reconciled.removedReasonsByWorkload).length > 0) {
+      setPlanRemovedReasons((current) => ({
+        ...current,
+        ...reconciled.removedReasonsByWorkload,
+      }));
+    }
+  }, [mode, combinedPlanInputs, planSelections]);
+
+  const portfolioCombinedPlan = mode === "workloads" && portfolioSummary
+    ? evaluatePortfolioCombinedPlan(combinedPlanInputs)
+    : null;
 
   const activeInputCost =
     mode === "workloads"
@@ -1092,6 +1254,26 @@ export default function MonthlyCostCalculator() {
                         onEligibilityChange={handleCommittedCapacityEligibilityChange}
                         onEligibilityBasisChange={handleCommittedCapacityBasisChange}
                       />
+                      {portfolioCombinedPlan ? (
+                        <CombinedOptimizationPlan
+                          items={portfolioSummary.items}
+                          portfolioPlan={portfolioCombinedPlan}
+                          selections={planSelections}
+                          modelOpportunitiesByWorkload={
+                            modelOpportunitiesByWorkload
+                          }
+                          promptCachingByWorkload={promptCachingByWorkload}
+                          batchByWorkload={batchByWorkload}
+                          routingByWorkload={routingByWorkload}
+                          committedCapacityByWorkload={
+                            committedCapacityByWorkload
+                          }
+                          onPrimaryChange={handlePlanPrimaryChange}
+                          onCommittedCapacityToggle={
+                            handlePlanCommittedCapacityToggle
+                          }
+                        />
+                      ) : null}
                     </>
                   ) : null}
                 </>

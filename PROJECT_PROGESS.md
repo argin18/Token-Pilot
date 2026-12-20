@@ -11,7 +11,7 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 | 1 | AI Workload Extraction and Validation | Completed |
 | 2 | Server-side Intake API | Completed |
 | 3 | AI Workload Intake UI | Completed |
-| 4 | Deterministic Optimization Engine | In progress (Milestones 1–5 complete; 5 of 6 milestones complete) |
+| 4 | Deterministic Optimization Engine | Completed (Milestones 1–6 complete; 6 of 6 milestones complete) |
 | 5 | Results Dashboard, Lead Capture and Sharing | Pending |
 | 6 | Testing, Documentation and Deployment | Pending |
 
@@ -53,12 +53,12 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 
 ## Remaining Work
 
-- [ ] Stage 4: Optimization engine (Milestones 1–5 complete; 5 of 6 milestones complete).
+- [x] Stage 4: Optimization engine (Milestones 1–6 complete; 6 of 6 milestones complete).
   - [x] Prompt Caching.
   - [x] Batch Processing.
   - [x] Intelligent Routing (simulation only).
-  - [ ] Selected Plans and Portfolio Integration.
-  - [ ] Final Verification and Documentation.
+  - [x] Selected Plans and Portfolio Integration.
+  - [x] Final Verification and Documentation.
 - [ ] Stage 5: Results dashboard.
 - [ ] Stage 5: Lead capture and backend persistence.
 - [ ] Stage 5: Shareable reports and Open Graph previews.
@@ -77,6 +77,12 @@ Update this section after completing each milestone with its date, implementatio
 - Integrated the opportunity list into provider-workload mode; custom manual-rate mode remains baseline-only.
 - Verification: lint, Next type generation, typecheck, 50/50 tests, and production build passed.
 - Commit: `3e7b947 feat: add model cost optimization opportunities`.
+
+### 2026-12-20 — Stage 4, Milestone 6: Combined Optimization Plan
+- Added `lib/optimization/evaluate-combined-plan.ts` and `components/combined-optimization-plan.tsx` to combine at most one available Stage A strategy (`model_cost`, `prompt_caching`, `batch`, or `intelligent_routing`) with optional Stage B (`committed_capacity` at `80/100` of remaining Stage A cost) using exact `BigInt` arithmetic and `compareExactMoney` invariant verification.
+- Added compatibility enforcement, stale-selection reconciliation with visible removal reasons, conditional-baseline flagging (`$0` verified savings), full-portfolio monthly and 12-month annualized totals, and prominent unverified M2 stacking disclosures without modifying `lib/monthly-cost.ts`, `lib/pricing/models.ts`, manual mode, or M1–M5 evaluators.
+- Verification: lint, Next typegen, typecheck, 87/87 tests across 6 files, `git diff --check`, webpack build, and Turbopack build passed.
+- Commit: not created; awaiting final review before committing.
 
 ### 2026-12-20 — Stage 4, Milestone 5: Intelligent Routing Cost Simulation
 - Added `IntelligentRouting*` types, `intelligentRoutingInputSchema` (`0–99%` integer split, rejecting `100%` as covered by M1 and rejecting same-model routing), and `evaluateIntelligentRoutingOpportunity` using exact `BigInt` split arithmetic without modifying `lib/monthly-cost.ts` or catalog pricing.

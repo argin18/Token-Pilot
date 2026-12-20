@@ -1,5 +1,25 @@
 # TokenPilot Build Log
 
+## 2026-12-20 — Stage 4, Milestone 6: Combined Optimization Plan
+
+### Implementation
+- Added `PrimaryOptimizationSelection`, `WorkloadPlanSelection`, `AppliedOptimizationStep`, `WorkloadCombinedPlanResult`, and `PortfolioCombinedPlanResult` to `lib/optimization/types.ts`.
+- Implemented `lib/optimization/evaluate-combined-plan.ts` (`checkStrategyCompatibility`, `reconcileWorkloadPlanSelection`, `evaluateWorkloadCombinedPlan`, `evaluatePortfolioCombinedPlan`, `COMBINED_PLAN_STACKING_DISCLOSURE`):
+  - Enforces mutual exclusion across Stage A strategies (`model_cost`, `prompt_caching`, `batch`, `intelligent_routing`) and sequential Stage B (`committed_capacity` at `80/100` of remaining Stage A spend).
+  - Applies only strategies whose current status is `available`, reconciles stale selections with visible removal reasons, verifies that incremental step savings equal total savings via `compareExactMoney`, and leaves `lib/monthly-cost.ts`, `lib/pricing/models.ts`, and M1–M5 evaluators untouched.
+  - Includes all workloads in portfolio totals (including untouched and conditional-baseline workloads, which are flagged as conditional estimates with `$0` verified savings) and computes exact 12-month annualized savings.
+- Added `components/combined-optimization-plan.tsx` and isolated `planSelections` / `planRemovedReasons` state with persistent stale-selection reconciliation (`reconcilePortfolioPlanSelections` in `useEffect`), removal cleanup, and disabled controls with an explicit explanation for conditional-baseline workloads in `app/monthly-cost-calculator.tsx` (workloads mode only; manual custom-rate mode unchanged).
+
+### Tests and verification
+- Expanded `tests/optimization.test.mjs` with Milestone 6 tests covering standalone parity, no-selection baseline, exact M4+M2 (`$1.04 -> $0.52 -> $0.416`) and M1/M3/M5+M2 sequential math, every incompatible strategy pair, non-available selection rejection, stale-selection reconciliation (including persistent state removal and no-op preservation for valid state), multi-workload portfolios with conditional baselines, zero-token/zero-baseline cases, the incremental-savings invariant, and M1–M5 regression protection.
+- `npm run lint`: passed.
+- `npx next typegen`: passed.
+- `npm run typecheck`: passed.
+- `npm test`: passed, 87/87 tests across 6 test files (0 failures).
+- `git diff --check`: passed.
+- `npx next build --webpack`: passed.
+- `npm run build` (Turbopack): passed.
+
 ## 2026-12-20 — Stage 4, Milestone 5: Intelligent Routing Cost Simulation
 
 ### Implementation

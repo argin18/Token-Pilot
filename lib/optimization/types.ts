@@ -383,3 +383,55 @@ export type IntelligentRoutingOpportunity =
   | UnavailableIntelligentRoutingOpportunity
   | IneligibleIntelligentRoutingOpportunity
   | NeedsInputIntelligentRoutingOpportunity;
+
+export type PrimaryOptimizationSelection =
+  | { strategy: "model_cost"; candidateModelId: string }
+  | { strategy: "prompt_caching" }
+  | { strategy: "batch" }
+  | { strategy: "intelligent_routing" };
+
+export interface WorkloadPlanSelection {
+  workloadId: string;
+  primary: PrimaryOptimizationSelection | null;
+  includeCommittedCapacity: boolean;
+}
+
+export interface AppliedOptimizationStep {
+  strategy: OptimizationStrategyId;
+  label: string;
+  costBefore: ExactMoney;
+  costAfter: ExactMoney;
+  incrementalSavings: ExactMoney;
+  pricingReferences: readonly PricingReference[];
+  disclosures: readonly string[];
+}
+
+export interface WorkloadCombinedPlanResult {
+  workloadId: string;
+  currentModelId: string;
+  currentModelName: string;
+  hasConditionalBaseline: boolean;
+  baselineStatus: "standard" | "conditional";
+  baselineMonthlyCost: ExactMoney;
+  projectedMonthlyCost: ExactMoney;
+  savingsAmount: ExactMoney;
+  savingsPercent: ExactRatio | null;
+  appliedSteps: readonly AppliedOptimizationStep[];
+  conflicts: readonly string[];
+  removedSelectionReasons: readonly string[];
+  assumptions: readonly string[];
+  limitations: readonly string[];
+}
+
+export interface PortfolioCombinedPlanResult {
+  workloads: readonly WorkloadCombinedPlanResult[];
+  totalBaselineMonthlyCost: ExactMoney;
+  totalProjectedMonthlyCost: ExactMoney;
+  totalMonthlySavings: ExactMoney;
+  totalAnnualSavings: ExactMoney;
+  totalSavingsPercent: ExactRatio | null;
+  hasConditionalBaselineWorkloads: boolean;
+  hasUnverifiedContractStacking: boolean;
+  assumptions: readonly string[];
+  limitations: readonly string[];
+}
