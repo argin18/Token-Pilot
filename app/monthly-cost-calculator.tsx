@@ -20,6 +20,11 @@ import {
   evaluatePortfolioCombinedPlan,
   reconcilePortfolioPlanSelections,
 } from "../lib/optimization/evaluate-combined-plan.ts";
+import {
+  buildShareablePlanUrl,
+  getNextWorkloadIdNumber,
+  type ShareablePlanState,
+} from "../lib/optimization/shareable-plan.ts";
 import { evaluateCommittedCapacityOpportunity } from "../lib/optimization/evaluate-committed-capacity.ts";
 import {
   evaluateIntelligentRoutingOpportunity,
@@ -171,12 +176,24 @@ function formatCurrency(value: number): string {
   return currencyFormatter.format(normalizedValue);
 }
 
-export default function MonthlyCostCalculator() {
+type MonthlyCostCalculatorProps = {
+  initialSharedPlan?: ShareablePlanState;
+  initialShareError?: string;
+};
+
+export default function MonthlyCostCalculator({
+  initialSharedPlan,
+  initialShareError,
+}: MonthlyCostCalculatorProps = {}) {
   const [mode, setMode] = useState<CalculatorMode>("workloads");
 
   // Multi-provider workload state
-  const nextEntryIdRef = useRef(1);
-  const [entries, setEntries] = useState<WorkloadEntry[]>([]);
+  const nextEntryIdRef = useRef(
+    initialSharedPlan ? getNextWorkloadIdNumber(initialSharedPlan.entries) : 1,
+  );
+  const [entries, setEntries] = useState<WorkloadEntry[]>(
+    () => initialSharedPlan?.entries ?? [],
+  );
   const [workloadValues, setWorkloadValues] = useState<WorkloadEntryFormValues>(
     () => createEmptyWorkloadValues(),
   );
@@ -184,33 +201,37 @@ export default function MonthlyCostCalculator() {
   const [workloadError, setWorkloadError] = useState("");
   const [committedCapacityDecisions, setCommittedCapacityDecisions] = useState<
     Record<string, CommittedCapacityFormValues>
-  >({});
+  >(() => initialSharedPlan?.committedCapacityDecisions ?? {});
   const [committedCapacityBasisErrors, setCommittedCapacityBasisErrors] =
     useState<Record<string, string>>({});
   const [promptCachingValues, setPromptCachingValues] = useState<
     Record<string, PromptCachingFormValues>
-  >({});
+  >(() => initialSharedPlan?.promptCachingValues ?? {});
   const [promptCachingErrors, setPromptCachingErrors] = useState<
     Record<string, string>
   >({});
   const [batchDecisions, setBatchDecisions] = useState<
     Record<string, BatchProcessingFormValues>
-  >({});
+  >(() => initialSharedPlan?.batchDecisions ?? {});
   const [batchBasisErrors, setBatchBasisErrors] = useState<
     Record<string, string>
   >({});
   const [routingValues, setRoutingValues] = useState<
     Record<string, IntelligentRoutingFormValues>
-  >({});
+  >(() => initialSharedPlan?.routingValues ?? {});
   const [routingErrors, setRoutingErrors] = useState<
     Record<string, string>
   >({});
   const [planSelections, setPlanSelections] = useState<
     Record<string, WorkloadPlanSelection>
-  >({});
+  >(() => initialSharedPlan?.planSelections ?? {});
   const [planRemovedReasons, setPlanRemovedReasons] = useState<
     Record<string, readonly string[]>
   >({});
+  const [shareStatus, setShareStatus] = useState<{
+    kind: "copied" | "error";
+    message: string;
+  } | null>(null);
 
   // Manual custom-rate state
   const [manualValues, setManualValues] =
@@ -774,6 +795,43 @@ export default function MonthlyCostCalculator() {
     });
   };
 
+  const handleCopyShareLink = async () => {
+    const built = buildShareablePlanUrl(window.location.origin, {
+      entries,
+      committedCapacityDecisions,
+      promptCachingValues,
+      batchDecisions,
+      routingValues,
+      planSelections,
+    });
+
+    if (!built.ok) {
+      setShareStatus({ kind: "error", message: built.error });
+      return;
+    }
+
+    if (!navigator.clipboard?.writeText) {
+      setShareStatus({
+        kind: "error",
+        message: "Clipboard access is unavailable in this browser.",
+      });
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(built.url);
+      setShareStatus({
+        kind: "copied",
+        message: "Share link copied to clipboard.",
+      });
+    } catch {
+      setShareStatus({
+        kind: "error",
+        message: "Could not copy link to clipboard. Check browser permissions.",
+      });
+    }
+  };
+
   const handleResetWorkloadForm = () => {
     setWorkloadValues({
       provider: defaultProviderId,
@@ -1200,6 +1258,27 @@ export default function MonthlyCostCalculator() {
 
               {mode === "workloads" ? (
                 <>
+                  {initialShareError ? (
+                    <p
+                      className="mt-4 mb-0 border-l-[3px] border-[#b43e2d] bg-[#fff0ec] px-3 py-2.5 text-[0.82rem] text-[#7b271b]"
+                      role="alert"
+                    >
+                      Could not restore shared optimization plan:{" "}
+                      {initialShareError}
+                    </p>
+                  ) : initialSharedPlan ? (
+                    <p
+                      className="mt-4 mb-0 border-l-[3px] border-green bg-[#f5faf4] px-3 py-2.5 text-[0.82rem] text-[#244230]"
+                      role="status"
+                    >
+                      Restored shared optimization plan ({initialSharedPlan.entries.length}{" "}
+                      {initialSharedPlan.entries.length === 1
+                        ? "workload"
+                        : "workloads"}
+                      ). Costs and savings are recalculated locally from the
+                      shared inputs.
+                    </p>
+                  ) : null}
                   <AiWorkloadIntake onConfirmDraft={handleConfirmIntakeDraft} />
                   <WorkloadEntryForm
                     values={workloadValues}
@@ -1485,6 +1564,30 @@ export default function MonthlyCostCalculator() {
                     </dd>
                   </div>
                 </dl>
+              ) : null}
+
+              {mode === "workloads" && portfolioSummary ? (
+                <div className="relative z-[1] mt-4 border-t border-white/16 pt-4">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center border border-white/30 bg-white/10 px-3 text-[0.8rem] font-semibold text-white transition-colors duration-150 hover:bg-white/20"
+                    onClick={handleCopyShareLink}
+                  >
+                    Copy shareable plan link
+                  </button>
+                  {shareStatus ? (
+                    <p
+                      className={`mt-2 mb-0 text-[0.74rem] ${
+                        shareStatus.kind === "error"
+                          ? "text-[#ffd2c8]"
+                          : "text-[#bcd5c1]"
+                      }`}
+                      role={shareStatus.kind === "error" ? "alert" : "status"}
+                    >
+                      {shareStatus.message}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
 
               <p className="relative z-[1] mt-auto mb-0 pt-[26px] text-[0.73rem] leading-[1.55] text-[#c5d5c9]">
