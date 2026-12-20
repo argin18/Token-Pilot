@@ -10,6 +10,7 @@ import {
   getNextWorkloadIdNumber,
   MAX_SHAREABLE_PLAN_ENCODED_LENGTH,
   recalculateShareablePlan,
+  SHAREABLE_PLAN_OG_IMAGE_URL,
 } from "../lib/optimization/shareable-plan.ts";
 
 function sampleState() {
@@ -227,8 +228,18 @@ test("generates server-side Open Graph metadata for valid, empty, and invalid sh
   assert.match(String(validMeta.description), /illustrative estimates only, not guaranteed/i);
   assert.equal(validMeta.openGraph?.title, validMeta.title);
   assert.equal(validMeta.openGraph?.description, validMeta.description);
+  assert.deepEqual(validMeta.openGraph?.images, [
+    {
+      url: SHAREABLE_PLAN_OG_IMAGE_URL,
+      width: 1200,
+      height: 630,
+      alt: "TokenPilot — Deterministic LLM Spend & Optimization",
+    },
+  ]);
+  assert.deepEqual(validMeta.twitter?.images, [SHAREABLE_PLAN_OG_IMAGE_URL]);
 
   const invalidMeta = buildShareablePlanMetadata("invalid-payload");
   assert.match(String(invalidMeta.title), /Invalid Shared Plan/);
   assert.equal(invalidMeta.openGraph?.title, invalidMeta.title);
+  assert.deepEqual(invalidMeta.twitter?.images, [SHAREABLE_PLAN_OG_IMAGE_URL]);
 });

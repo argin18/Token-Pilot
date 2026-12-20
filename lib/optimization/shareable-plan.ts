@@ -520,23 +520,39 @@ function formatExactPercent(value: ExactRatio | null): string {
     : `${whole.toString()}.${fraction.toString().padStart(2, "0")}%`;
 }
 
-export const DEFAULT_ESTIMATOR_METADATA: Metadata = {
-  title: "Cost Estimator | TokenPilot",
-  description:
-    "Estimate monthly LLM API spend from your own token usage and provider rates.",
-  openGraph: {
-    title: "Cost Estimator | TokenPilot",
-    description:
-      "Estimate monthly LLM API spend from your own token usage and provider rates.",
-    type: "website",
-  },
-  twitter: {
-    card: "summary",
-    title: "Cost Estimator | TokenPilot",
-    description:
-      "Estimate monthly LLM API spend from your own token usage and provider rates.",
-  },
+export const SHAREABLE_PLAN_OG_IMAGE_URL =
+  "https://token-pilot-two.vercel.app/og-image.png";
+
+const SHAREABLE_PLAN_OG_IMAGE = {
+  url: SHAREABLE_PLAN_OG_IMAGE_URL,
+  width: 1200,
+  height: 630,
+  alt: "TokenPilot — Deterministic LLM Spend & Optimization",
 };
+
+function buildSocialMetadata(title: string, description: string): Metadata {
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      images: [SHAREABLE_PLAN_OG_IMAGE],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [SHAREABLE_PLAN_OG_IMAGE_URL],
+    },
+  };
+}
+
+export const DEFAULT_ESTIMATOR_METADATA: Metadata = buildSocialMetadata(
+  "Cost Estimator | TokenPilot",
+  "Estimate monthly LLM API spend from your own token usage and provider rates.",
+);
 
 export function buildShareablePlanMetadata(
   planParam?: string | string[],
@@ -548,15 +564,10 @@ export function buildShareablePlanMetadata(
 
   const decoded = decodeShareablePlan(rawPlan);
   if (!decoded.ok) {
-    const title = "Invalid Shared Plan | TokenPilot";
-    const description =
-      "This shared optimization plan link is invalid, unsupported, or exceeds the allowed size limit.";
-    return {
-      title,
-      description,
-      openGraph: { title, description, type: "website" },
-      twitter: { card: "summary", title, description },
-    };
+    return buildSocialMetadata(
+      "Invalid Shared Plan | TokenPilot",
+      "This shared optimization plan link is invalid, unsupported, or exceeds the allowed size limit.",
+    );
   }
 
   const recalculated = recalculateShareablePlan(decoded.plan);
@@ -571,18 +582,5 @@ export function buildShareablePlanMetadata(
     `Estimated baseline: ${baseline}/mo -> Projected: ${projected}/mo ` +
     `(potential savings: ${monthlySavings}/mo, ${savingsPct}; illustrative estimates only, not guaranteed).`;
 
-  return {
-    title,
-    description,
-    openGraph: {
-      title,
-      description,
-      type: "website",
-    },
-    twitter: {
-      card: "summary",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata(title, description);
 }
