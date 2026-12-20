@@ -80,3 +80,40 @@ export const batchProcessingInputSchema = z
       .optional(),
   })
   .strict();
+
+const routedSharePercentSchema = z
+  .number({ error: "Routed traffic share must be a whole number from 0 to 99." })
+  .refine(
+    (value) => Number.isSafeInteger(value) && value >= 0 && value <= 99,
+    {
+      message:
+        "Routed traffic share must be a whole integer between 0 and 99 (use Model Cost Comparison for 100% model migration).",
+    },
+  );
+
+export const intelligentRoutingInputSchema = z
+  .object({
+    workload: workloadEntrySchema,
+    eligibility: z.enum(["eligible", "ineligible", "unknown"]).optional(),
+    eligibilityBasis: z
+      .string()
+      .trim()
+      .min(1, "Eligibility basis cannot be empty when provided.")
+      .optional(),
+    targetModelId: z
+      .string()
+      .trim()
+      .min(1, "Target model ID cannot be empty when provided.")
+      .optional(),
+    routedSharePercent: routedSharePercentSchema.optional(),
+  })
+  .strict()
+  .superRefine((input, ctx) => {
+    if (input.targetModelId && input.targetModelId === input.workload.modelId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["targetModelId"],
+        message: "Target model must differ from the current workload model.",
+      });
+    }
+  });

@@ -23,6 +23,7 @@ components/
   committed-capacity-opportunity-list.tsx # Explicit-eligibility illustrative 20% committed-capacity cards
   prompt-caching-opportunity-list.tsx # Observed cached-read prompt-caching opportunity cards
   batch-processing-opportunity-list.tsx # Explicit-eligibility asynchronous batch-processing cards
+  intelligent-routing-opportunity-list.tsx # Rule-based routing cost simulation cards
 
 lib/
   pricing/models.ts               # Verified provider & model rate catalog (pure data + lookups)
@@ -35,6 +36,7 @@ lib/
   optimization/evaluate-committed-capacity.ts # Pure explicit-eligibility 20% discount evaluator
   optimization/evaluate-prompt-caching.ts # Pure observed cached-read prompt-caching evaluator
   optimization/evaluate-batch-processing.ts # Pure explicit-eligibility batch-processing evaluator
+  optimization/evaluate-intelligent-routing.ts # Pure rule-based routing cost simulation evaluator
   optimization/format-money.ts    # Exact-money-to-display-string formatting
   ai/extract-workloads.ts         # Server-only Groq structured-output extraction service
   validation/intake.ts            # Intake request/output validation and catalog checks
@@ -79,6 +81,11 @@ tests/
   - `lib/optimization/validation.ts` adds `batchProcessingInputSchema` requiring explicit `eligibility` and non-empty trimmed `eligibilityBasis` when provided.
   - `lib/optimization/evaluate-batch-processing.ts` exports `evaluateBatchProcessingOpportunity`, `supportsReliableBatchProcessing`, and `reconcileBatchProcessingFormState`. It assumes 100% of the workload's monthly tokens can run asynchronously when marked `eligible`, keeps batch calculations independent from prompt caching and other strategies, returns `unavailable` for DeepSeek (`supportsBatch: false`) and conditional models, returns `needs_input` for missing/`unknown` eligibility or basis, and returns `ineligible` for explicitly ineligible or zero-token workloads.
   - `components/batch-processing-opportunity-list.tsx` and `app/monthly-cost-calculator.tsx` keep per-workload batch eligibility state isolated, distinguish asynchronous workload suitability from account-access requirements (Groq Developer plan, Gemini 2.5 Flash-Lite prior-usage restriction), and leave manual custom-rate mode unchanged.
+
+8. **Stage 4, Milestone 5 intelligent routing cost simulation**:
+  - `lib/optimization/validation.ts` adds `intelligentRoutingInputSchema` requiring explicit `eligibility`, non-empty trimmed `eligibilityBasis`, a distinct `targetModelId`, and an integer `routedSharePercent` in `0..99` (`100%` is rejected because full model migration is covered by Milestone 1).
+  - `lib/optimization/evaluate-intelligent-routing.ts` exports `evaluateIntelligentRoutingOpportunity`, `supportsReliableIntelligentRouting`, `parseOptionalRoutedSharePercent`, and `reconcileIntelligentRoutingFormState`. It simulates split costs deterministically using exact `BigInt` helpers (`multiplyExactMoneyByFraction`, `sumExactMoney`, `subtractExactMoney`), gates conditional primary/target models to `unavailable`, marks `0%`, `ineligible`, zero-token, and non-cheaper splits as `ineligible`, and discloses both simulation-only status (no live routing) and the same-token-mix assumption.
+  - `components/intelligent-routing-opportunity-list.tsx` and `app/monthly-cost-calculator.tsx` keep per-workload routing state isolated, reconcile edits against updated workload models, display the same-token-mix limitation prominently on available cards, and leave manual custom-rate mode and M1–M4 behavior unchanged.
 
 ---
 

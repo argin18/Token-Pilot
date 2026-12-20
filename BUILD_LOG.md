@@ -1,5 +1,25 @@
 # TokenPilot Build Log
 
+## 2026-12-20 — Stage 4, Milestone 5: Intelligent Routing Cost Simulation
+
+### Implementation
+- Added `IntelligentRouting*` types in `lib/optimization/types.ts` and strict `intelligentRoutingInputSchema` in `lib/optimization/validation.ts` enforcing whole-integer `routedSharePercent` in `0..99` (rejecting `100%` to avoid duplicating Milestone 1 full-model migration) and rejecting `targetModelId === workload.modelId`.
+- Implemented `lib/optimization/evaluate-intelligent-routing.ts` (`evaluateIntelligentRoutingOpportunity`, `supportsReliableIntelligentRouting`, `parseOptionalRoutedSharePercent`, `reconcileIntelligentRoutingFormState`, `INTELLIGENT_ROUTING_DISCLAIMER`, `INTELLIGENT_ROUTING_SAME_TOKEN_MIX_ASSUMPTION`):
+  - Computes exact `BigInt` split costs via `calculateMonthlyCostExact`, `multiplyExactMoneyByFraction`, `sumExactMoney`, and `subtractExactMoney` without modifying `lib/monthly-cost.ts` or catalog pricing.
+  - Gates conditional primary and target models to `unavailable`, missing/unknown inputs to `needs_input`, and `0%`, `ineligible`, zero-token, and non-cheaper mixes to `ineligible`.
+  - Clearly labels M5 as a deterministic routing cost simulation (no live traffic routing) and surfaces the same-token-mix assumption.
+- Added `components/intelligent-routing-opportunity-list.tsx` and isolated per-workload `routingValues` / `routingErrors` state with edit reconciliation and removal cleanup in `app/monthly-cost-calculator.tsx`, preserving manual custom-rate mode and Milestones 1–4.
+
+### Tests and verification
+- Expanded `tests/optimization.test.mjs` with Milestone 5 tests covering exact split math, simulation-only and same-token-mix disclosures, `1–99%` enforcement, `0%` and zero-token ineligibility, `100%` rejection, conditional/unknown model gating, edit reconciliation, and M1–M4 regression protection.
+- `npm run lint`: passed.
+- `npx next typegen`: passed.
+- `npm run typecheck`: passed.
+- `npm test`: passed, 81/81 tests across 6 test files (0 failures).
+- `git diff --check`: passed.
+- `npx next build --webpack`: passed.
+- `npm run build` (Turbopack): passed.
+
 ## 2026-12-20 — Stage 4, Milestone 4: Batch Processing Optimization
 
 ### Implementation

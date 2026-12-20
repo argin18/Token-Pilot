@@ -7,6 +7,14 @@ import {
   reconcileBatchProcessingFormState,
   supportsReliableBatchProcessing,
 } from "../lib/optimization/evaluate-batch-processing.ts";
+import {
+  INTELLIGENT_ROUTING_DISCLAIMER,
+  INTELLIGENT_ROUTING_SAME_TOKEN_MIX_ASSUMPTION,
+  evaluateIntelligentRoutingOpportunity,
+  parseOptionalRoutedSharePercent,
+  reconcileIntelligentRoutingFormState,
+  supportsReliableIntelligentRouting,
+} from "../lib/optimization/evaluate-intelligent-routing.ts";
 import { evaluateModelCostOpportunities } from "../lib/optimization/evaluate-model-cost.ts";
 import {
   evaluateCommittedCapacityOpportunity,
@@ -29,6 +37,7 @@ import { MODEL_CATALOG, getModelById } from "../lib/pricing/models.ts";
 import {
   batchProcessingInputSchema,
   committedCapacityInputSchema,
+  intelligentRoutingInputSchema,
   optimizationInputSchema,
   promptCachingInputSchema,
 } from "../lib/optimization/validation.ts";
@@ -1081,6 +1090,341 @@ test("batch processing evaluates workloads independently, reconciles edits, and 
   assert.deepEqual(caching.comparison.savingsAmount, {
     coefficient: "825",
     scale: 4,
+    currency: "USD",
+  });
+});
+
+test("intelligent routing simulates exact split savings, disclosures, and same-token-mix assumption", () => {
+  const supportedIds = MODEL_CATALOG.filter(
+    supportsReliableIntelligentRouting,
+  ).map((model) => model.id);
+  assert.deepEqual(supportedIds, [
+    "anthropic/claude-opus-5-5",
+    "anthropic/claude-sonnet-5-5",
+    "google_gemini/gemini-2.5-flash-lite",
+    "groq/gpt-oss-120b",
+    "groq/gpt-oss-20b",
+  ]);
+
+  const result = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload({
+      id: "route-opus-sonnet",
+      provider: "anthropic",
+      modelId: "anthropic/claude-opus-5-5",
+      monthlyInputTokens: 1_000_000,
+      monthlyOutputTokens: 500_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Route 40% of single-turn FAQ traffic to Sonnet 5.5.",
+    targetModelId: "anthropic/claude-sonnet-5-5",
+    routedSharePercent: 40,
+  });
+
+  assert.equal(result.status, "available");
+  assert.deepEqual(result.comparison, {
+    baselineMonthlyCost: { coefficient: "14", scale: 0, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "112", scale: 1, currency: "USD" },
+    retainedPrimaryCost: { coefficient: "84", scale: 1, currency: "USD" },
+    routedTargetCost: { coefficient: "28", scale: 1, currency: "USD" },
+    routedSharePercent: 40,
+    savingsAmount: { coefficient: "28", scale: 1, currency: "USD" },
+    savingsPercent: { numerator: "20", denominator: "1", unit: "percent" },
+  });
+  assert.equal(
+    result.explanation.routingDisclaimer,
+    INTELLIGENT_ROUTING_DISCLAIMER,
+  );
+  assert.equal(
+    result.explanation.sameTokenMixAssumption,
+    INTELLIGENT_ROUTING_SAME_TOKEN_MIX_ASSUMPTION,
+  );
+  assert.equal(result.explanation.qualityAndSuitability, "not_validated");
+  assert.deepEqual(
+    sumExactMoney([
+      result.comparison.retainedPrimaryCost,
+      result.comparison.routedTargetCost,
+    ]),
+    result.comparison.optimizedMonthlyCost,
+  );
+});
+
+test("intelligent routing enforces 1-99% split, marks 0% and zero-token ineligible, and rejects 100%", () => {
+  const zeroPercent = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "eligible",
+    eligibilityBasis: "Rule defined but 0% routed.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 0,
+  });
+  assert.equal(zeroPercent.status, "ineligible");
+  assert.equal(zeroPercent.comparison, null);
+
+  const zeroTokens = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload({ monthlyInputTokens: 0, monthlyOutputTokens: 0 }),
+    eligibility: "eligible",
+    eligibilityBasis: "Inactive workload.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 50,
+  });
+  assert.equal(zeroTokens.status, "ineligible");
+  assert.equal(zeroTokens.comparison, null);
+
+  const moreExpensiveTarget = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload({ modelId: "groq/gpt-oss-20b" }),
+    eligibility: "eligible",
+    eligibilityBasis: "Routing to larger model.",
+    targetModelId: "groq/gpt-oss-120b",
+    routedSharePercent: 25,
+  });
+  assert.equal(moreExpensiveTarget.status, "ineligible");
+  assert.equal(moreExpensiveTarget.comparison, null);
+
+  // 100% must be rejected by validation and form parser (covered by M1)
+  assert.equal(
+    intelligentRoutingInputSchema.safeParse({
+      workload: groqWorkload(),
+      eligibility: "eligible",
+      eligibilityBasis: "Full migration.",
+      targetModelId: "groq/gpt-oss-20b",
+      routedSharePercent: 100,
+    }).success,
+    false,
+  );
+  assert.throws(() => parseOptionalRoutedSharePercent("100"), RangeError);
+  assert.throws(() => parseOptionalRoutedSharePercent("-1"), RangeError);
+  assert.throws(() => parseOptionalRoutedSharePercent("12.5"), RangeError);
+  assert.equal(parseOptionalRoutedSharePercent("   "), undefined);
+  assert.equal(parseOptionalRoutedSharePercent("99"), 99);
+});
+
+test("intelligent routing rejects invalid inputs, handles missing fields, and gates conditional models", () => {
+  const missingInputs = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+  });
+  assert.equal(missingInputs.status, "needs_input");
+  assert.equal(missingInputs.comparison, null);
+
+  const unknownEligibility = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "unknown",
+    eligibilityBasis: "Reviewing.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 25,
+  });
+  assert.equal(unknownEligibility.status, "needs_input");
+
+  const ineligible = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "ineligible",
+    eligibilityBasis: "All requests require primary model.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 25,
+  });
+  assert.equal(ineligible.status, "ineligible");
+  assert.equal(ineligible.comparison, null);
+
+  const conditionalPrimary = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload({
+      provider: "openai",
+      modelId: "openai/gpt-6.3-astra",
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Routing rule.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 50,
+  });
+  assert.equal(conditionalPrimary.status, "unavailable");
+  assert.equal(conditionalPrimary.comparison, null);
+
+  const conditionalTarget = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "eligible",
+    eligibilityBasis: "Routing rule.",
+    targetModelId: "anthropic/claude-haiku-5-5",
+    routedSharePercent: 50,
+  });
+  assert.equal(conditionalTarget.status, "unavailable");
+  assert.equal(conditionalTarget.comparison, null);
+
+  const unknownTarget = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "eligible",
+    eligibilityBasis: "Routing rule.",
+    targetModelId: "provider/missing-model",
+    routedSharePercent: 50,
+  });
+  assert.equal(unknownTarget.status, "unavailable");
+  assert.equal(unknownTarget.comparison, null);
+
+  assert.equal(
+    intelligentRoutingInputSchema.safeParse({
+      workload: groqWorkload(),
+      eligibility: "eligible",
+      eligibilityBasis: "   ",
+      targetModelId: "groq/gpt-oss-20b",
+      routedSharePercent: 50,
+    }).success,
+    false,
+  );
+  assert.equal(
+    intelligentRoutingInputSchema.safeParse({
+      workload: groqWorkload(),
+      eligibility: "eligible",
+      eligibilityBasis: "Same model.",
+      targetModelId: "groq/gpt-oss-120b",
+      routedSharePercent: 50,
+    }).success,
+    false,
+  );
+  for (const badShare of [-1, 1.5, 100, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(
+      intelligentRoutingInputSchema.safeParse({
+        workload: groqWorkload(),
+        eligibility: "eligible",
+        eligibilityBasis: "Valid.",
+        targetModelId: "groq/gpt-oss-20b",
+        routedSharePercent: badShare,
+      }).success,
+      false,
+    );
+  }
+});
+
+test("intelligent routing evaluates workloads independently, reconciles edits, and preserves M1-M4", () => {
+  const first = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload({ id: "r-1", monthlyInputTokens: 1_000_000 }),
+    eligibility: "eligible",
+    eligibilityBasis: "First workload.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 25,
+  });
+  const second = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload({ id: "r-2", monthlyInputTokens: 2_000_000 }),
+    eligibility: "eligible",
+    eligibilityBasis: "Second workload.",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 50,
+  });
+  assert.equal(first.status, "available");
+  assert.equal(second.status, "available");
+  assert.notDeepEqual(
+    first.comparison.savingsAmount,
+    second.comparison.savingsAmount,
+  );
+
+  // Switching primary model to match targetModelId clears targetModelId safely
+  const matchedTargetEdit = reconcileIntelligentRoutingFormState(
+    groqWorkload({ modelId: "groq/gpt-oss-20b" }),
+    {
+      eligibility: "eligible",
+      eligibilityBasis: "Rule.",
+      targetModelId: "groq/gpt-oss-20b",
+      routedSharePercent: "40",
+    },
+  );
+  assert.equal(matchedTargetEdit.values?.targetModelId, "");
+  assert.equal(matchedTargetEdit.error, undefined);
+
+  // Switching primary model to conditional clears routing state
+  const conditionalEdit = reconcileIntelligentRoutingFormState(
+    groqWorkload({ provider: "deepseek", modelId: "deepseek/deepseek-flash" }),
+    {
+      eligibility: "eligible",
+      eligibilityBasis: "Rule.",
+      targetModelId: "groq/gpt-oss-20b",
+      routedSharePercent: "100",
+    },
+  );
+  assert.deepEqual(conditionalEdit, {
+    values: undefined,
+    error: undefined,
+  });
+
+  // Regression protection for M1-M4
+  const m1 = evaluateModelCostOpportunities({
+    workload: groqWorkload(),
+    candidateModelIds: ["groq/gpt-oss-20b"],
+  });
+  assert.equal(m1[0].status, "available");
+
+  const m2 = evaluateCommittedCapacityOpportunity({
+    workload: groqWorkload(),
+    eligibility: "eligible",
+    eligibilityBasis: "M2 regression.",
+  });
+  assert.equal(m2.status, "available");
+
+  const m3 = evaluatePromptCachingOpportunity({
+    workload: groqWorkload(),
+    monthlyCachedReadInputTokens: 500_000,
+  });
+  assert.equal(m3.status, "available");
+
+  const m4 = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "eligible",
+    eligibilityBasis: "M4 regression.",
+  });
+  assert.equal(m4.status, "available");
+});
+
+test("explicitly ineligible routing returns ineligible immediately without requiring other fields", () => {
+  const onlyIneligible = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "ineligible",
+  });
+  assert.equal(onlyIneligible.status, "ineligible");
+  assert.equal(onlyIneligible.routingSupported, true);
+  assert.equal(onlyIneligible.eligibility, "ineligible");
+  assert.equal(onlyIneligible.eligibilityBasis, null);
+  assert.equal(onlyIneligible.targetModelId, null);
+  assert.equal(onlyIneligible.routedSharePercent, null);
+  assert.equal(onlyIneligible.comparison, null);
+  assert.equal(
+    onlyIneligible.explanation.routingDisclaimer,
+    INTELLIGENT_ROUTING_DISCLAIMER,
+  );
+  assert.equal(
+    onlyIneligible.explanation.sameTokenMixAssumption,
+    INTELLIGENT_ROUTING_SAME_TOKEN_MIX_ASSUMPTION,
+  );
+
+  const withTargetAndShare = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "ineligible",
+    targetModelId: "groq/gpt-oss-20b",
+    routedSharePercent: 40,
+  });
+  assert.equal(withTargetAndShare.status, "ineligible");
+  assert.equal(withTargetAndShare.eligibility, "ineligible");
+  assert.equal(withTargetAndShare.eligibilityBasis, null);
+  assert.equal(withTargetAndShare.targetModelId, "groq/gpt-oss-20b");
+  assert.equal(withTargetAndShare.routedSharePercent, 40);
+  assert.equal(withTargetAndShare.comparison, null);
+
+  const unknownOnly = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "unknown",
+  });
+  assert.equal(unknownOnly.status, "needs_input");
+  assert.equal(unknownOnly.comparison, null);
+
+  const available = evaluateIntelligentRoutingOpportunity({
+    workload: groqWorkload({
+      provider: "anthropic",
+      modelId: "anthropic/claude-opus-5-5",
+      monthlyInputTokens: 1_000_000,
+      monthlyOutputTokens: 500_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Route 40% of single-turn FAQ traffic to Sonnet 5.5.",
+    targetModelId: "anthropic/claude-sonnet-5-5",
+    routedSharePercent: 40,
+  });
+  assert.equal(available.status, "available");
+  assert.deepEqual(available.comparison.savingsAmount, {
+    coefficient: "28",
+    scale: 1,
     currency: "USD",
   });
 });

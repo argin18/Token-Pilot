@@ -6,6 +6,7 @@ import WorkloadList from "../components/workload-list.tsx";
 import AiWorkloadIntake from "../components/ai-workload-intake.tsx";
 import BatchProcessingOpportunityList from "../components/batch-processing-opportunity-list.tsx";
 import CommittedCapacityOpportunityList from "../components/committed-capacity-opportunity-list.tsx";
+import IntelligentRoutingOpportunityList from "../components/intelligent-routing-opportunity-list.tsx";
 import OptimizationOpportunityList from "../components/optimization-opportunity-list.tsx";
 import PromptCachingOpportunityList from "../components/prompt-caching-opportunity-list.tsx";
 import { calculatePortfolioCost } from "../lib/calculations/workload-cost.ts";
@@ -15,6 +16,12 @@ import {
   supportsReliableBatchProcessing,
 } from "../lib/optimization/evaluate-batch-processing.ts";
 import { evaluateCommittedCapacityOpportunity } from "../lib/optimization/evaluate-committed-capacity.ts";
+import {
+  evaluateIntelligentRoutingOpportunity,
+  parseOptionalRoutedSharePercent,
+  reconcileIntelligentRoutingFormState,
+  supportsReliableIntelligentRouting,
+} from "../lib/optimization/evaluate-intelligent-routing.ts";
 import { evaluateModelCostOpportunities } from "../lib/optimization/evaluate-model-cost.ts";
 import {
   evaluatePromptCachingOpportunity,
@@ -25,6 +32,7 @@ import {
 import type {
   BatchProcessingFormValues,
   CommittedCapacityFormValues,
+  IntelligentRoutingFormValues,
   PromptCachingFormValues,
 } from "../lib/optimization/types.ts";
 import {
@@ -183,6 +191,12 @@ export default function MonthlyCostCalculator() {
   const [batchBasisErrors, setBatchBasisErrors] = useState<
     Record<string, string>
   >({});
+  const [routingValues, setRoutingValues] = useState<
+    Record<string, IntelligentRoutingFormValues>
+  >({});
+  const [routingErrors, setRoutingErrors] = useState<
+    Record<string, string>
+  >({});
 
   // Manual custom-rate state
   const [manualValues, setManualValues] =
@@ -257,6 +271,10 @@ export default function MonthlyCostCalculator() {
           updatedEntry,
           batchDecisions[editingId],
         );
+        const reconciledRouting = reconcileIntelligentRoutingFormState(
+          updatedEntry,
+          routingValues[editingId],
+        );
 
         setEntries((current) =>
           current.map((entry) =>
@@ -321,6 +339,36 @@ export default function MonthlyCostCalculator() {
           return {
             ...current,
             [editingId]: reconciledBatch.error,
+          };
+        });
+        setRoutingValues((current) => {
+          if (reconciledRouting.values === undefined) {
+            if (!(editingId in current)) {
+              return current;
+            }
+            const remaining = { ...current };
+            delete remaining[editingId];
+            return remaining;
+          }
+
+          return {
+            ...current,
+            [editingId]: reconciledRouting.values,
+          };
+        });
+        setRoutingErrors((current) => {
+          if (!reconciledRouting.error) {
+            if (!(editingId in current)) {
+              return current;
+            }
+            const remaining = { ...current };
+            delete remaining[editingId];
+            return remaining;
+          }
+
+          return {
+            ...current,
+            [editingId]: reconciledRouting.error,
           };
         });
         setEditingId(null);
@@ -402,6 +450,16 @@ export default function MonthlyCostCalculator() {
       return remaining;
     });
     setBatchBasisErrors((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setRoutingValues((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setRoutingErrors((current) => {
       const remaining = { ...current };
       delete remaining[id];
       return remaining;
@@ -592,6 +650,61 @@ export default function MonthlyCostCalculator() {
     }
   };
 
+  const validateIntelligentRoutingInput = (
+    entry: WorkloadEntry,
+    nextValues: IntelligentRoutingFormValues,
+  ) => {
+    const reconciled = reconcileIntelligentRoutingFormState(entry, nextValues);
+    if (reconciled.values === undefined) {
+      setRoutingValues((current) => {
+        if (!(entry.id in current)) {
+          return current;
+        }
+        const remaining = { ...current };
+        delete remaining[entry.id];
+        return remaining;
+      });
+    }
+
+    setRoutingErrors((current) => {
+      if (!reconciled.error) {
+        if (!(entry.id in current)) {
+          return current;
+        }
+        const remaining = { ...current };
+        delete remaining[entry.id];
+        return remaining;
+      }
+
+      return {
+        ...current,
+        [entry.id]: reconciled.error,
+      };
+    });
+  };
+
+  const handleIntelligentRoutingFieldChange = (
+    workloadId: string,
+    field: keyof IntelligentRoutingFormValues,
+    value: string,
+  ) => {
+    const currentValues = routingValues[workloadId] ?? {
+      eligibility: "",
+      eligibilityBasis: "",
+      targetModelId: "",
+      routedSharePercent: "",
+    };
+    const nextValues: IntelligentRoutingFormValues = {
+      ...currentValues,
+      [field]: value,
+    };
+    setRoutingValues((current) => ({ ...current, [workloadId]: nextValues }));
+    const entry = entries.find((item) => item.id === workloadId);
+    if (entry) {
+      validateIntelligentRoutingInput(entry, nextValues);
+    }
+  };
+
   const handleResetWorkloadForm = () => {
     setWorkloadValues({
       provider: defaultProviderId,
@@ -667,6 +780,43 @@ export default function MonthlyCostCalculator() {
               supportsBatch && decision?.eligibilityBasis !== ""
                 ? decision?.eligibilityBasis
                 : undefined,
+          });
+        } catch (error) {
+          if (error instanceof RangeError) {
+            return [];
+          }
+
+          throw error;
+        }
+      })
+    : [];
+  const intelligentRoutingOpportunities = mode === "workloads" && portfolioSummary
+    ? portfolioSummary.items.flatMap((item) => {
+        if (routingErrors[item.entry.id]) {
+          return [];
+        }
+
+        const formValues = routingValues[item.entry.id];
+        const supportsRouting = supportsReliableIntelligentRouting(item.model);
+        try {
+          return evaluateIntelligentRoutingOpportunity({
+            workload: item.entry,
+            eligibility: supportsRouting
+              ? formValues?.eligibility || undefined
+              : undefined,
+            eligibilityBasis:
+              supportsRouting && formValues?.eligibilityBasis !== ""
+                ? formValues?.eligibilityBasis
+                : undefined,
+            targetModelId:
+              supportsRouting && formValues?.targetModelId !== ""
+                ? formValues?.targetModelId
+                : undefined,
+            routedSharePercent: supportsRouting
+              ? parseOptionalRoutedSharePercent(
+                  formValues?.routedSharePercent ?? "",
+                )
+              : undefined,
           });
         } catch (error) {
           if (error instanceof RangeError) {
@@ -926,6 +1076,13 @@ export default function MonthlyCostCalculator() {
                         basisErrors={batchBasisErrors}
                         onEligibilityChange={handleBatchEligibilityChange}
                         onEligibilityBasisChange={handleBatchEligibilityBasisChange}
+                      />
+                      <IntelligentRoutingOpportunityList
+                        items={portfolioSummary.items}
+                        opportunities={intelligentRoutingOpportunities}
+                        values={routingValues}
+                        errors={routingErrors}
+                        onFieldChange={handleIntelligentRoutingFieldChange}
                       />
                       <CommittedCapacityOpportunityList
                         items={portfolioSummary.items}

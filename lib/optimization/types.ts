@@ -14,6 +14,7 @@ export type OptimizationStrategyId =
   | "model_cost"
   | "prompt_caching"
   | "batch"
+  | "intelligent_routing"
   | "committed_capacity";
 
 export type { ExactMoney, ExactRatio };
@@ -290,3 +291,95 @@ export type BatchProcessingOpportunity =
   | UnavailableBatchProcessingOpportunity
   | IneligibleBatchProcessingOpportunity
   | NeedsInputBatchProcessingOpportunity;
+
+export type IntelligentRoutingEligibility =
+  | "eligible"
+  | "ineligible"
+  | "unknown";
+
+export interface IntelligentRoutingInput {
+  workload: WorkloadEntry;
+  eligibility?: IntelligentRoutingEligibility;
+  eligibilityBasis?: string;
+  targetModelId?: string;
+  routedSharePercent?: number;
+}
+
+export type IntelligentRoutingFormValues = {
+  eligibility: "" | IntelligentRoutingEligibility;
+  eligibilityBasis: string;
+  targetModelId: string;
+  routedSharePercent: string;
+};
+
+export interface IntelligentRoutingCostComparison extends CostComparison {
+  retainedPrimaryCost: ExactMoney;
+  routedTargetCost: ExactMoney;
+  routedSharePercent: number;
+}
+
+export interface IntelligentRoutingExplanation {
+  formulaId: "intelligent-routing-split-cost";
+  summary: string;
+  assumptions: readonly string[];
+  limitations: readonly string[];
+  pricingReferences: readonly PricingReference[];
+  qualityAndSuitability: "not_validated";
+  sameTokenMixAssumption: string;
+  routingDisclaimer: string;
+}
+
+interface IntelligentRoutingOpportunityBase {
+  workloadId: string;
+  strategy: "intelligent_routing";
+  currentModelId: string;
+  currentModelName: string;
+  targetModelId: string | null;
+  targetModelName: string | null;
+  routingSupported: boolean;
+  routedSharePercent: number | null;
+  eligibility: IntelligentRoutingEligibility | null;
+  eligibilityBasis: string | null;
+  explanation: IntelligentRoutingExplanation;
+}
+
+export interface AvailableIntelligentRoutingOpportunity
+  extends IntelligentRoutingOpportunityBase {
+  status: "available";
+  routingSupported: true;
+  targetModelId: string;
+  targetModelName: string;
+  routedSharePercent: number;
+  eligibility: "eligible";
+  eligibilityBasis: string;
+  comparison: IntelligentRoutingCostComparison;
+}
+
+export interface UnavailableIntelligentRoutingOpportunity
+  extends IntelligentRoutingOpportunityBase {
+  status: "unavailable";
+  routingSupported: false;
+  comparison: null;
+}
+
+export interface IneligibleIntelligentRoutingOpportunity
+  extends IntelligentRoutingOpportunityBase {
+  status: "ineligible";
+  routingSupported: true;
+  eligibility: "eligible" | "ineligible";
+  eligibilityBasis: string | null;
+  comparison: null;
+}
+
+export interface NeedsInputIntelligentRoutingOpportunity
+  extends IntelligentRoutingOpportunityBase {
+  status: "needs_input";
+  routingSupported: true;
+  comparison: null;
+}
+
+export type IntelligentRoutingOpportunity =
+  | AvailableIntelligentRoutingOpportunity
+  | UnavailableIntelligentRoutingOpportunity
+  | IneligibleIntelligentRoutingOpportunity
+  | NeedsInputIntelligentRoutingOpportunity;
