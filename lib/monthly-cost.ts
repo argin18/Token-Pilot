@@ -403,6 +403,16 @@ export function subtractExactMoney(
   );
 }
 
+export function sumExactMoney(values: readonly ExactMoney[]): ExactMoney {
+  let total: DecimalValue = { coeff: BIGINT_ZERO, exp: 0 };
+
+  for (const value of values) {
+    total = addDecimals(total, exactMoneyToDecimal(value));
+  }
+
+  return decimalToExactMoney(total);
+}
+
 export function multiplyExactMoneyByFraction(
   value: ExactMoney,
   numerator: bigint,

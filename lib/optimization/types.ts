@@ -145,3 +145,69 @@ export type CommittedCapacityOpportunity =
   | UnavailableCommittedCapacityOpportunity
   | IneligibleCommittedCapacityOpportunity
   | NeedsInputCommittedCapacityOpportunity;
+
+export interface PromptCachingInput {
+  workload: WorkloadEntry;
+  monthlyCachedReadInputTokens?: number;
+}
+
+export type PromptCachingFormValues = {
+  monthlyCachedReadInputTokens: string;
+};
+
+export interface PromptCachingCostComparison extends CostComparison {
+  uncachedInputCost: ExactMoney;
+  cachedReadInputCost: ExactMoney;
+  cacheWriteCost: ExactMoney;
+  outputCost: ExactMoney;
+}
+
+export interface PromptCachingExplanation {
+  formulaId: "prompt-caching-token-cost";
+  summary: string;
+  assumptions: readonly string[];
+  limitations: readonly string[];
+  pricingReferences: readonly PricingReference[];
+  observedUsageDisclaimer: string;
+}
+
+interface PromptCachingOpportunityBase {
+  workloadId: string;
+  strategy: "prompt_caching";
+  currentModelId: string;
+  currentModelName: string;
+  cacheReadInputSupported: boolean;
+  explanation: PromptCachingExplanation;
+}
+
+export interface AvailablePromptCachingOpportunity
+  extends PromptCachingOpportunityBase {
+  status: "available";
+  monthlyCachedReadInputTokens: number;
+  comparison: PromptCachingCostComparison;
+}
+
+export interface UnavailablePromptCachingOpportunity
+  extends PromptCachingOpportunityBase {
+  status: "unavailable";
+  comparison: null;
+}
+
+export interface IneligiblePromptCachingOpportunity
+  extends PromptCachingOpportunityBase {
+  status: "ineligible";
+  monthlyCachedReadInputTokens: number;
+  comparison: null;
+}
+
+export interface NeedsInputPromptCachingOpportunity
+  extends PromptCachingOpportunityBase {
+  status: "needs_input";
+  comparison: null;
+}
+
+export type PromptCachingOpportunity =
+  | AvailablePromptCachingOpportunity
+  | UnavailablePromptCachingOpportunity
+  | IneligiblePromptCachingOpportunity
+  | NeedsInputPromptCachingOpportunity;

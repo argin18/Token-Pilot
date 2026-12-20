@@ -74,13 +74,14 @@ All model prices in `lib/pricing/models.ts` are verified against official provid
 
 ### 6. Groq (Hosted Open-Weight)
 - **Official source:** https://groq.com/pricing
-- **Verified date:** `2026-12-19`
+- **Prompt caching policy source:** https://console.groq.com/docs/prompt-caching (verified `2026-12-20`)
+- **Verified date:** `2026-12-19` (prompt-caching policy verified `2026-12-20`)
 - **Baseline scope:** Active self-serve production text models on Groq LPU. Meta Llama 3.3 70B and Llama 3.1 8B are listed under Enterprise / Contact Sales without public self-serve per-token rates and are intentionally omitted rather than inventing prices.
 
 | Model | API ID | Input / 1M | Cached Input / 1M | Output / 1M | Notes |
 | --- | --- | --- | --- | --- | --- |
-| OpenAI GPT-OSS 120B | `openai/gpt-oss-120b` | \$0.33 | \$0.165 | \$0.71 | Automatic 50% prompt cache discount |
-| OpenAI GPT-OSS 20B | `openai/gpt-oss-20b` | \$0.17 | \$0.085 | \$0.36 | Automatic 50% prompt cache discount |
+| OpenAI GPT-OSS 120B | `openai/gpt-oss-120b` | \$0.33 | \$0.165 | \$0.71 | Automatic 50% prompt cache discount on provider-reported cached reads; no additional cache-write charge; exact prefix match required |
+| OpenAI GPT-OSS 20B | `openai/gpt-oss-20b` | \$0.17 | \$0.085 | \$0.36 | Automatic 50% prompt cache discount on provider-reported cached reads; no additional cache-write charge; exact prefix match required |
 
 ---
 

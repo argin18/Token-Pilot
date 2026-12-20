@@ -6,11 +6,19 @@ import WorkloadList from "../components/workload-list.tsx";
 import AiWorkloadIntake from "../components/ai-workload-intake.tsx";
 import CommittedCapacityOpportunityList from "../components/committed-capacity-opportunity-list.tsx";
 import OptimizationOpportunityList from "../components/optimization-opportunity-list.tsx";
+import PromptCachingOpportunityList from "../components/prompt-caching-opportunity-list.tsx";
 import { calculatePortfolioCost } from "../lib/calculations/workload-cost.ts";
 import { evaluateCommittedCapacityOpportunity } from "../lib/optimization/evaluate-committed-capacity.ts";
 import { evaluateModelCostOpportunities } from "../lib/optimization/evaluate-model-cost.ts";
+import {
+  evaluatePromptCachingOpportunity,
+  parseOptionalCachedReadInput,
+  reconcilePromptCachingFormState,
+  supportsReliablePromptCaching,
+} from "../lib/optimization/evaluate-prompt-caching.ts";
 import type {
   CommittedCapacityFormValues,
+  PromptCachingFormValues,
 } from "../lib/optimization/types.ts";
 import {
   calculateMonthlyCost,
@@ -156,6 +164,12 @@ export default function MonthlyCostCalculator() {
   >({});
   const [committedCapacityBasisErrors, setCommittedCapacityBasisErrors] =
     useState<Record<string, string>>({});
+  const [promptCachingValues, setPromptCachingValues] = useState<
+    Record<string, PromptCachingFormValues>
+  >({});
+  const [promptCachingErrors, setPromptCachingErrors] = useState<
+    Record<string, string>
+  >({});
 
   // Manual custom-rate state
   const [manualValues, setManualValues] =
@@ -222,11 +236,46 @@ export default function MonthlyCostCalculator() {
     try {
       if (editingId) {
         const updatedEntry = parseWorkloadEntryForm(workloadValues, editingId);
+        const reconciled = reconcilePromptCachingFormState(
+          updatedEntry,
+          promptCachingValues[editingId],
+        );
+
         setEntries((current) =>
           current.map((entry) =>
             entry.id === editingId ? updatedEntry : entry,
           ),
         );
+        setPromptCachingValues((current) => {
+          if (reconciled.value === undefined) {
+            if (!(editingId in current)) {
+              return current;
+            }
+            const remaining = { ...current };
+            delete remaining[editingId];
+            return remaining;
+          }
+
+          return {
+            ...current,
+            [editingId]: reconciled.value,
+          };
+        });
+        setPromptCachingErrors((current) => {
+          if (!reconciled.error) {
+            if (!(editingId in current)) {
+              return current;
+            }
+            const remaining = { ...current };
+            delete remaining[editingId];
+            return remaining;
+          }
+
+          return {
+            ...current,
+            [editingId]: reconciled.error,
+          };
+        });
         setEditingId(null);
         setWorkloadValues(createEmptyWorkloadValues(updatedEntry.provider));
         return;
@@ -286,6 +335,16 @@ export default function MonthlyCostCalculator() {
       return remaining;
     });
     setCommittedCapacityBasisErrors((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setPromptCachingValues((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setPromptCachingErrors((current) => {
       const remaining = { ...current };
       delete remaining[id];
       return remaining;
@@ -368,6 +427,51 @@ export default function MonthlyCostCalculator() {
     validateCommittedCapacityDecision(workloadId, decision);
   };
 
+  const validatePromptCachingInput = (
+    entry: WorkloadEntry,
+    value: PromptCachingFormValues,
+  ) => {
+    const reconciled = reconcilePromptCachingFormState(entry, value);
+    if (reconciled.value === undefined) {
+      setPromptCachingValues((current) => {
+        if (!(entry.id in current)) {
+          return current;
+        }
+        const remaining = { ...current };
+        delete remaining[entry.id];
+        return remaining;
+      });
+    }
+
+    setPromptCachingErrors((current) => {
+      if (!reconciled.error) {
+        if (!(entry.id in current)) {
+          return current;
+        }
+        const remaining = { ...current };
+        delete remaining[entry.id];
+        return remaining;
+      }
+
+      return {
+        ...current,
+        [entry.id]: reconciled.error,
+      };
+    });
+  };
+
+  const handleCachedReadInputChange = (workloadId: string, rawValue: string) => {
+    const value = { monthlyCachedReadInputTokens: rawValue };
+    setPromptCachingValues((current) => ({
+      ...current,
+      [workloadId]: value,
+    }));
+    const entry = entries.find((item) => item.id === workloadId);
+    if (entry) {
+      validatePromptCachingInput(entry, value);
+    }
+  };
+
   const handleResetWorkloadForm = () => {
     setWorkloadValues({
       provider: defaultProviderId,
@@ -396,6 +500,33 @@ export default function MonthlyCostCalculator() {
         return evaluateCommittedCapacityOpportunity(
           getCommittedCapacityInput(item.entry, decision),
         );
+      })
+    : [];
+  const promptCachingOpportunities = mode === "workloads" && portfolioSummary
+    ? portfolioSummary.items.flatMap((item) => {
+        if (promptCachingErrors[item.entry.id]) {
+          return [];
+        }
+
+        const value = promptCachingValues[item.entry.id];
+        try {
+          return evaluatePromptCachingOpportunity({
+            workload: item.entry,
+            monthlyCachedReadInputTokens: supportsReliablePromptCaching(
+              item.model,
+            )
+              ? parseOptionalCachedReadInput(
+                  value?.monthlyCachedReadInputTokens ?? "",
+                )
+              : undefined,
+          });
+        } catch (error) {
+          if (error instanceof RangeError) {
+            return [];
+          }
+
+          throw error;
+        }
       })
     : [];
 
@@ -632,6 +763,13 @@ export default function MonthlyCostCalculator() {
                     <>
                       <OptimizationOpportunityList
                         opportunities={modelOpportunities}
+                      />
+                      <PromptCachingOpportunityList
+                        items={portfolioSummary.items}
+                        opportunities={promptCachingOpportunities}
+                        values={promptCachingValues}
+                        errors={promptCachingErrors}
+                        onCachedReadInputChange={handleCachedReadInputChange}
                       />
                       <CommittedCapacityOpportunityList
                         items={portfolioSummary.items}

@@ -20,6 +20,8 @@ components/
   workload-entry-form.tsx         # Provider/model/task/volume form with verified rate preview
   workload-list.tsx               # Added workloads list with edit/remove controls
   optimization-opportunity-list.tsx # Source-backed model cost opportunities
+  committed-capacity-opportunity-list.tsx # Explicit-eligibility illustrative 20% committed-capacity cards
+  prompt-caching-opportunity-list.tsx # Observed cached-read prompt-caching opportunity cards
 
 lib/
   pricing/models.ts               # Verified provider & model rate catalog (pure data + lookups)
@@ -27,8 +29,10 @@ lib/
   monthly-cost.ts                 # Core BigInt-scaled deterministic cost calculation & breakdown summation
   calculations/workload-cost.ts   # Per-workload and portfolio spend aggregation reusing monthly-cost.ts
   optimization/types.ts           # Shared exact-money and optimization result types
-  optimization/validation.ts      # Model-comparison inputs validated against workloadEntrySchema
+  optimization/validation.ts      # Optimization input schemas reusing workloadEntrySchema
   optimization/evaluate-model-cost.ts # Pure catalog-backed model cost comparison
+  optimization/evaluate-committed-capacity.ts # Pure explicit-eligibility 20% discount evaluator
+  optimization/evaluate-prompt-caching.ts # Pure observed cached-read prompt-caching evaluator
   optimization/format-money.ts    # Exact-money-to-display-string formatting
   ai/extract-workloads.ts         # Server-only Groq structured-output extraction service
   validation/intake.ts            # Intake request/output validation and catalog checks
@@ -36,7 +40,9 @@ lib/
 tests/
   monthly-cost.test.mjs           # Core calculation engine and manual parser unit tests
   workload-cost.test.mjs          # Pricing catalog, Zod validation, multi-workload & precision tests
+  optimization.test.mjs           # Model-cost, committed-capacity, and prompt-caching optimization tests
   intake.test.mjs                 # Intake service and schema tests
+  intake-review.test.mjs          # Intake draft review and validation flow tests
   intake-route.test.mjs           # Intake route validation, error, and limiter tests
 ```
 
@@ -58,6 +64,13 @@ tests/
   - `lib/monthly-cost.ts` exposes additive exact-money helpers backed by its existing `BigInt` decimal representation. Existing baseline function signatures and return values are unchanged.
   - Exact amounts remain coefficient/scale values through optimization calculations and are converted to display strings only by `lib/optimization/format-money.ts`.
   - `components/optimization-opportunity-list.tsx` displays cost comparisons, source metadata, and the quality/suitability warning in provider-workload mode. Manual custom-rate mode remains baseline-only.
+
+6. **Stage 4, Milestone 3 prompt caching opportunities**:
+  - `lib/pricing/models.ts` attaches verified `promptCaching` policy metadata (`https://console.groq.com/docs/prompt-caching`, verified `2026-12-20`) only to `groq/gpt-oss-120b` and `groq/gpt-oss-20b`.
+  - `lib/optimization/validation.ts` adds `promptCachingInputSchema` requiring safe non-negative integer cached-read counts that do not exceed `workload.monthlyInputTokens`.
+  - `lib/optimization/evaluate-prompt-caching.ts` exports `evaluatePromptCachingOpportunity`, `supportsReliablePromptCaching`, `parseOptionalCachedReadInput`, and `reconcilePromptCachingFormState`. Missing cached-read usage returns `needs_input`; explicit `0` returns `ineligible`; unsupported or conditional models return `unavailable`; positive observed cached reads compute exact `BigInt` uncached-input, cached-read, zero cache-write, and output costs without predicting future cache hits.
+  - `lib/monthly-cost.ts` adds `sumExactMoney` to sum component `ExactMoney` amounts without floating-point drift.
+  - `components/prompt-caching-opportunity-list.tsx` and `app/monthly-cost-calculator.tsx` keep per-workload cached-read state isolated, reconcile edits against updated workload bounds/model support, and display the observed-usage disclaimer, assumptions, and limitations. Manual custom-rate mode remains unchanged.
 
 ---
 

@@ -2,6 +2,12 @@ import { z } from "zod";
 
 import { workloadEntrySchema } from "../validation/workload.ts";
 
+const safeNonNegativeIntegerSchema = z
+  .number({ error: "Value must be a whole, non-negative number." })
+  .refine((value) => Number.isSafeInteger(value) && value >= 0, {
+    message: "Value must be a whole, non-negative safe integer.",
+  });
+
 export const optimizationInputSchema = z
   .object({
     workload: workloadEntrySchema,
@@ -35,3 +41,30 @@ export const committedCapacityInputSchema = z
       .optional(),
   })
   .strict();
+
+export const promptCachingInputSchema = z
+  .object({
+    workload: workloadEntrySchema,
+    monthlyCachedReadInputTokens: safeNonNegativeIntegerSchema.optional(),
+  })
+  .strict()
+  .superRefine((input, ctx) => {
+    if (
+      input.monthlyCachedReadInputTokens === undefined ||
+      !Number.isSafeInteger(input.monthlyCachedReadInputTokens) ||
+      !Number.isSafeInteger(input.workload.monthlyInputTokens)
+    ) {
+      return;
+    }
+
+    if (
+      BigInt(input.monthlyCachedReadInputTokens) >
+      BigInt(input.workload.monthlyInputTokens)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["monthlyCachedReadInputTokens"],
+        message: "Cached-read input tokens cannot exceed monthly input tokens.",
+      });
+    }
+  });

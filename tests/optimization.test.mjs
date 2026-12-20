@@ -6,16 +6,24 @@ import {
   evaluateCommittedCapacityOpportunity,
 } from "../lib/optimization/evaluate-committed-capacity.ts";
 import {
+  evaluatePromptCachingOpportunity,
+  PROMPT_CACHING_OBSERVED_USAGE_DISCLAIMER,
+  reconcilePromptCachingFormState,
+  supportsReliablePromptCaching,
+} from "../lib/optimization/evaluate-prompt-caching.ts";
+import {
   calculateMonthlyCostExact,
   calculateMonthlyCost,
   calculateSavingsPercent,
   multiplyExactMoneyByFraction,
   subtractExactMoney,
+  sumExactMoney,
 } from "../lib/monthly-cost.ts";
-import { getModelById } from "../lib/pricing/models.ts";
+import { MODEL_CATALOG, getModelById } from "../lib/pricing/models.ts";
 import {
   committedCapacityInputSchema,
   optimizationInputSchema,
+  promptCachingInputSchema,
 } from "../lib/optimization/validation.ts";
 import { formatExactMoney } from "../lib/optimization/format-money.ts";
 
@@ -438,4 +446,315 @@ test("conditional baseline pricing returns unavailable rather than a committed-c
   assert.equal(result.status, "unavailable");
   assert.equal(result.comparison, null);
   assert.ok(result.explanation.limitations[0].includes("272K"));
+});
+
+test("exact-money summation preserves normalized decimal precision", () => {
+  assert.deepEqual(
+    sumExactMoney([
+      { coefficient: "33", scale: 2, currency: "USD" },
+      { coefficient: "825", scale: 4, currency: "USD" },
+      { coefficient: "71", scale: 2, currency: "USD" },
+    ]),
+    { coefficient: "11225", scale: 4, currency: "USD" },
+  );
+});
+
+test("Groq prompt caching uses provider-reported cached reads with exact costs", () => {
+  const result = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({ monthlyOutputTokens: 1_000_000 }),
+    monthlyCachedReadInputTokens: 500_000,
+  });
+
+  assert.equal(result.status, "available");
+  assert.deepEqual(result.comparison, {
+    baselineMonthlyCost: { coefficient: "104", scale: 2, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "9575", scale: 4, currency: "USD" },
+    savingsAmount: { coefficient: "825", scale: 4, currency: "USD" },
+    savingsPercent: { numerator: "825", denominator: "104", unit: "percent" },
+    uncachedInputCost: { coefficient: "165", scale: 3, currency: "USD" },
+    cachedReadInputCost: { coefficient: "825", scale: 4, currency: "USD" },
+    cacheWriteCost: { coefficient: "0", scale: 0, currency: "USD" },
+    outputCost: { coefficient: "71", scale: 2, currency: "USD" },
+  });
+  assert.equal(
+    result.explanation.observedUsageDisclaimer,
+    PROMPT_CACHING_OBSERVED_USAGE_DISCLAIMER,
+  );
+});
+
+test("prompt caching separates mixed cached and uncached input without double counting", () => {
+  const result = evaluatePromptCachingOpportunity({
+    workload: groqWorkload(),
+    monthlyCachedReadInputTokens: 400_000,
+  });
+
+  assert.equal(result.status, "available");
+  assert.deepEqual(result.comparison.uncachedInputCost, {
+    coefficient: "198",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.deepEqual(result.comparison.cachedReadInputCost, {
+    coefficient: "66",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.deepEqual(result.comparison.optimizedMonthlyCost, {
+    coefficient: "264",
+    scale: 3,
+    currency: "USD",
+  });
+  assert.deepEqual(
+    sumExactMoney([
+      result.comparison.uncachedInputCost,
+      result.comparison.cachedReadInputCost,
+      result.comparison.cacheWriteCost,
+      result.comparison.outputCost,
+    ]),
+    result.comparison.optimizedMonthlyCost,
+  );
+});
+
+test("prompt caching distinguishes missing and zero observed cache reads", () => {
+  const missing = evaluatePromptCachingOpportunity({
+    workload: groqWorkload(),
+  });
+  assert.equal(missing.status, "needs_input");
+  assert.equal(missing.comparison, null);
+
+  const zero = evaluatePromptCachingOpportunity({
+    workload: groqWorkload(),
+    monthlyCachedReadInputTokens: 0,
+  });
+  assert.equal(zero.status, "ineligible");
+  assert.equal(zero.comparison, null);
+});
+
+test("prompt caching rejects invalid and excessive observed cache-read counts", () => {
+  assert.equal(
+    promptCachingInputSchema.safeParse({
+      workload: groqWorkload(),
+      monthlyCachedReadInputTokens: -1,
+    }).success,
+    false,
+  );
+  assert.equal(
+    promptCachingInputSchema.safeParse({
+      workload: groqWorkload(),
+      monthlyCachedReadInputTokens: 1_000_001,
+    }).success,
+    false,
+  );
+  assert.throws(
+    () =>
+      evaluatePromptCachingOpportunity({
+        workload: groqWorkload(),
+        monthlyCachedReadInputTokens: Number.MAX_SAFE_INTEGER + 1,
+      }),
+    RangeError,
+  );
+});
+
+test("prompt caching keeps unsupported and conditional pricing unavailable", () => {
+  const noCachePrice = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({
+      provider: "google_gemini",
+      modelId: "google_gemini/gemini-2.5-flash-lite",
+    }),
+    monthlyCachedReadInputTokens: 500_000,
+  });
+  assert.equal(noCachePrice.status, "unavailable");
+  assert.equal(noCachePrice.comparison, null);
+
+  const conditional = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({
+      provider: "openai",
+      modelId: "openai/gpt-6.3-astra",
+    }),
+    monthlyCachedReadInputTokens: 500_000,
+  });
+  assert.equal(conditional.status, "unavailable");
+  assert.equal(conditional.comparison, null);
+});
+
+test("prompt-caching workloads evaluate independently and retain zero-baseline percentage behavior", () => {
+  const first = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({ id: "cache-first" }),
+    monthlyCachedReadInputTokens: 100_000,
+  });
+  const second = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({ id: "cache-second", monthlyInputTokens: 2_000_000 }),
+    monthlyCachedReadInputTokens: 1_000_000,
+  });
+
+  assert.equal(first.status, "available");
+  assert.equal(second.status, "available");
+  assert.notDeepEqual(
+    first.comparison.savingsAmount,
+    second.comparison.savingsAmount,
+  );
+  assert.equal(
+    calculateSavingsPercent(
+      { coefficient: "0", scale: 0, currency: "USD" },
+      { coefficient: "0", scale: 0, currency: "USD" },
+    ),
+    null,
+  );
+});
+
+test("only Groq GPT-OSS models support reliable prompt caching and gpt-oss-20b calculates exact savings", () => {
+  const supportedIds = MODEL_CATALOG.filter(supportsReliablePromptCaching).map(
+    (model) => model.id,
+  );
+  assert.deepEqual(supportedIds, ["groq/gpt-oss-120b", "groq/gpt-oss-20b"]);
+
+  const result = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({
+      id: "workload-groq-20b",
+      modelId: "groq/gpt-oss-20b",
+      monthlyInputTokens: 1_000_000,
+      monthlyOutputTokens: 500_000,
+    }),
+    monthlyCachedReadInputTokens: 400_000,
+  });
+
+  assert.equal(result.status, "available");
+  assert.deepEqual(result.comparison, {
+    baselineMonthlyCost: { coefficient: "35", scale: 2, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "316", scale: 3, currency: "USD" },
+    savingsAmount: { coefficient: "34", scale: 3, currency: "USD" },
+    savingsPercent: { numerator: "68", denominator: "7", unit: "percent" },
+    uncachedInputCost: { coefficient: "102", scale: 3, currency: "USD" },
+    cachedReadInputCost: { coefficient: "34", scale: 3, currency: "USD" },
+    cacheWriteCost: { coefficient: "0", scale: 0, currency: "USD" },
+    outputCost: { coefficient: "18", scale: 2, currency: "USD" },
+  });
+});
+
+test("Anthropic Opus and Sonnet return unavailable for prompt caching without verified policy metadata", () => {
+  for (const modelId of [
+    "anthropic/claude-opus-5-5",
+    "anthropic/claude-sonnet-5-5",
+  ]) {
+    const result = evaluatePromptCachingOpportunity({
+      workload: groqWorkload({
+        provider: "anthropic",
+        modelId,
+      }),
+      monthlyCachedReadInputTokens: 500_000,
+    });
+
+    assert.equal(result.status, "unavailable");
+    assert.equal(result.cacheReadInputSupported, false);
+    assert.equal(result.comparison, null);
+  }
+});
+
+test("prompt caching supports 100% cached input and zero total input with zero cached reads", () => {
+  const fullCache = evaluatePromptCachingOpportunity({
+    workload: groqWorkload(),
+    monthlyCachedReadInputTokens: 1_000_000,
+  });
+
+  assert.equal(fullCache.status, "available");
+  assert.deepEqual(fullCache.comparison, {
+    baselineMonthlyCost: { coefficient: "33", scale: 2, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "165", scale: 3, currency: "USD" },
+    savingsAmount: { coefficient: "165", scale: 3, currency: "USD" },
+    savingsPercent: { numerator: "50", denominator: "1", unit: "percent" },
+    uncachedInputCost: { coefficient: "0", scale: 0, currency: "USD" },
+    cachedReadInputCost: { coefficient: "165", scale: 3, currency: "USD" },
+    cacheWriteCost: { coefficient: "0", scale: 0, currency: "USD" },
+    outputCost: { coefficient: "0", scale: 0, currency: "USD" },
+  });
+
+  const zeroBoth = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({ monthlyInputTokens: 0, monthlyOutputTokens: 0 }),
+    monthlyCachedReadInputTokens: 0,
+  });
+  assert.equal(zeroBoth.status, "ineligible");
+  assert.equal(zeroBoth.monthlyCachedReadInputTokens, 0);
+  assert.equal(zeroBoth.comparison, null);
+});
+
+test("prompt caching rejects fractional, NaN, and Infinity cached-read values", () => {
+  for (const invalidCount of [1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(
+      promptCachingInputSchema.safeParse({
+        workload: groqWorkload(),
+        monthlyCachedReadInputTokens: invalidCount,
+      }).success,
+      false,
+    );
+    assert.throws(
+      () =>
+        evaluatePromptCachingOpportunity({
+          workload: groqWorkload(),
+          monthlyCachedReadInputTokens: invalidCount,
+        }),
+      RangeError,
+    );
+  }
+});
+
+test("edited-workload reconciliation prevents render crashes and clears obsolete or resolved state", () => {
+  const loweredInput = reconcilePromptCachingFormState(
+    groqWorkload({ monthlyInputTokens: 500_000 }),
+    { monthlyCachedReadInputTokens: "800000" },
+  );
+  assert.deepEqual(loweredInput.value, {
+    monthlyCachedReadInputTokens: "800000",
+  });
+  assert.equal(
+    loweredInput.error,
+    "Cached-read input tokens cannot exceed monthly input tokens.",
+  );
+
+  const raisedInput = reconcilePromptCachingFormState(
+    groqWorkload({ monthlyInputTokens: 1_000_000 }),
+    loweredInput.value,
+  );
+  assert.deepEqual(raisedInput, {
+    value: { monthlyCachedReadInputTokens: "800000" },
+    error: undefined,
+  });
+
+  const switchedToUnsupported = reconcilePromptCachingFormState(
+    groqWorkload({
+      provider: "google_gemini",
+      modelId: "google_gemini/gemini-2.5-flash-lite",
+      monthlyInputTokens: 100_000,
+    }),
+    { monthlyCachedReadInputTokens: "800000" },
+  );
+  assert.deepEqual(switchedToUnsupported, {
+    value: undefined,
+    error: undefined,
+  });
+});
+
+test("Milestones 1 and 2 remain unaffected by Groq prompt-caching catalog metadata", () => {
+  const modelOpportunities = evaluateModelCostOpportunities({
+    workload: groqWorkload(),
+    candidateModelIds: ["groq/gpt-oss-20b"],
+  });
+  assert.equal(modelOpportunities.length, 1);
+  assert.equal(modelOpportunities[0].status, "available");
+  assert.deepEqual(modelOpportunities[0].comparison.savingsAmount, {
+    coefficient: "16",
+    scale: 2,
+    currency: "USD",
+  });
+
+  const committed = evaluateCommittedCapacityOpportunity({
+    workload: groqWorkload({ modelId: "groq/gpt-oss-20b" }),
+    eligibility: "eligible",
+    eligibilityBasis: "Regression check for committed-capacity evaluation.",
+  });
+  assert.equal(committed.status, "available");
+  assert.deepEqual(committed.comparison.savingsAmount, {
+    coefficient: "34",
+    scale: 3,
+    currency: "USD",
+  });
 });

@@ -1,5 +1,27 @@
 # TokenPilot Build Log
 
+## 2026-12-20 — Stage 4, Milestone 3: Prompt Caching Optimization
+
+### Implementation
+- Added verified Groq prompt-caching policy metadata (`https://console.groq.com/docs/prompt-caching`, verified `2026-12-20`) exclusively to `groq/gpt-oss-120b` and `groq/gpt-oss-20b` in `lib/pricing/models.ts`, documenting no additional cache-write charge and exact prefix-match requirements.
+- Added `sumExactMoney` to `lib/monthly-cost.ts` using exact `BigInt` decimal addition without modifying existing baseline signatures.
+- Added `promptCachingInputSchema` in `lib/optimization/validation.ts` enforcing non-negative safe integers bounded by `workload.monthlyInputTokens`, with an early integer guard in `superRefine` so non-integer inputs (`1.5`, `NaN`, `Infinity`) return Zod validation failures cleanly instead of throwing inside `BigInt`.
+- Implemented `lib/optimization/evaluate-prompt-caching.ts` (`evaluatePromptCachingOpportunity`, `supportsReliablePromptCaching`, `parseOptionalCachedReadInput`, `reconcilePromptCachingFormState`):
+  - Only models with `supportsCaching: true`, verified `promptCaching` metadata, non-null `cachedInputPricePerMillion`, and no `pricingApplicability` restriction receive calculable prompt-caching estimates.
+  - Missing cached-read usage returns `needs_input`; explicit `0` returns `ineligible`; unsupported and conditional models return `unavailable`.
+  - Cached-read tokens are subtracted from total input tokens via `BigInt` so cached and uncached input tokens are counted once, output tokens retain standard pricing, and no future cache-hit rate is predicted.
+- Added `components/prompt-caching-opportunity-list.tsx` and integrated per-workload state in `app/monthly-cost-calculator.tsx`, including edit-time reconciliation to clear obsolete state when switching away from supported models, revalidate or clear errors when `monthlyInputTokens` changes, and guard render-time evaluation against uncaught exceptions.
+
+### Tests and verification
+- Expanded `tests/optimization.test.mjs` to cover `groq/gpt-oss-20b`, Anthropic Opus/Sonnet returning `unavailable`, 100% cached input, zero total input with zero cached reads, fractional/`NaN`/`Infinity` rejection, edited-workload reconciliation, and Milestone 1/2 regression checks.
+- `npm run lint`: passed.
+- `npx next typegen`: passed.
+- `npm run typecheck`: passed.
+- `npm test`: passed, 71/71 tests across 6 test files (0 failures).
+- `git diff --check`: passed.
+- `npx next build --webpack`: failed inside the offline sandbox when fetching `Geist`/`Geist Mono` from `fonts.googleapis.com`; passed when run with network access (`BypassSandbox`) or cached fonts.
+- `npm run build` (Turbopack): exited with code 0 during initial run but emitted an internal Rust thread panic (`tokio-rt-worker` panicked at `turbopack/crates/turbo-tasks-backend/src/backend/mod.rs:3831:13` with a garbage-collected `TaskId`), causing the subsequent sandboxed run to clear Turbopack's filesystem cache and fail offline font fetching; running with network access completed with exit code 0. Not treated as a completely clean build due to the observed Turbopack worker panic and offline font-fetch restriction.
+
 ## 2026-12-19 — Stage 4, Milestone 2: Committed Capacity Optimization
 
 ### Implementation

@@ -24,6 +24,12 @@ export type ModelPricing = {
   inputPricePerMillion: number;
   outputPricePerMillion: number;
   cachedInputPricePerMillion: number | null;
+  promptCaching?: {
+    cacheWritePricing: "no_additional_charge";
+    sourceUrl: string;
+    verifiedAt: string;
+    requirements: readonly string[];
+  };
   supportsCaching: boolean;
   supportsBatch: boolean;
   currency: "USD";
@@ -381,6 +387,15 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     inputPricePerMillion: 0.33,
     outputPricePerMillion: 0.71,
     cachedInputPricePerMillion: 0.165,
+    promptCaching: {
+      cacheWritePricing: "no_additional_charge",
+      sourceUrl: "https://console.groq.com/docs/prompt-caching",
+      verifiedAt: "2026-12-20",
+      requirements: [
+        "Only provider-reported successful cached-read tokens are eligible for this estimate.",
+        "Cache hits require an exact prompt prefix match and are not guaranteed.",
+      ],
+    },
     supportsCaching: true,
     supportsBatch: true,
     currency: "USD",
@@ -398,6 +413,15 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     inputPricePerMillion: 0.17,
     outputPricePerMillion: 0.36,
     cachedInputPricePerMillion: 0.085,
+    promptCaching: {
+      cacheWritePricing: "no_additional_charge",
+      sourceUrl: "https://console.groq.com/docs/prompt-caching",
+      verifiedAt: "2026-12-20",
+      requirements: [
+        "Only provider-reported successful cached-read tokens are eligible for this estimate.",
+        "Cache hits require an exact prompt prefix match and are not guaranteed.",
+      ],
+    },
     supportsCaching: true,
     supportsBatch: true,
     currency: "USD",

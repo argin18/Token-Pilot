@@ -11,7 +11,7 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 | 1 | AI Workload Extraction and Validation | Completed |
 | 2 | Server-side Intake API | Completed |
 | 3 | AI Workload Intake UI | Completed |
-| 4 | Deterministic Optimization Engine | In progress (Milestones 1–2 complete; 2 of 6 milestones complete) |
+| 4 | Deterministic Optimization Engine | In progress (Milestones 1–3 complete; 3 of 6 milestones complete) |
 | 5 | Results Dashboard, Lead Capture and Sharing | Pending |
 | 6 | Testing, Documentation and Deployment | Pending |
 
@@ -53,8 +53,8 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 
 ## Remaining Work
 
-- [ ] Stage 4: Optimization engine (Milestones 1–2 complete; 2 of 6 milestones complete).
-  - [ ] Prompt Caching.
+- [ ] Stage 4: Optimization engine (Milestones 1–3 complete; 3 of 6 milestones complete).
+  - [x] Prompt Caching.
   - [ ] Batch Processing.
   - [ ] Selected Plans and Portfolio Integration.
   - [ ] Final Verification and Documentation.
@@ -77,7 +77,13 @@ Update this section after completing each milestone with its date, implementatio
 - Verification: lint, Next type generation, typecheck, 50/50 tests, and production build passed.
 - Commit: `3e7b947 feat: add model cost optimization opportunities`.
 
-### 2026-12-19 — Stage 4, Milestone 2: Committed Capacity Optimization
+### 2026-12-20 — Stage 4, Milestone 3: Prompt Caching Optimization
+- Added verified Groq prompt-caching policy metadata (`https://console.groq.com/docs/prompt-caching`, verified `2026-12-20`) exclusively to `groq/gpt-oss-120b` and `groq/gpt-oss-20b`, gating reliable caching estimates strictly to explicitly supported models without predicting cache hits.
+- Added `sumExactMoney`, `promptCachingInputSchema`, `evaluatePromptCachingOpportunity`, `supportsReliablePromptCaching`, and `reconcilePromptCachingFormState` using exact `BigInt` decimal arithmetic for uncached input, cached-read input, zero cache-write, and standard output costs.
+- Added `components/prompt-caching-opportunity-list.tsx` and independent per-workload state in `app/monthly-cost-calculator.tsx`, displaying observed-usage disclaimers, assumptions, and limitations while keeping manual custom-rate mode unchanged.
+- Fixed edited-workload render crash and non-integer Zod `superRefine` `BigInt` error during independent code review, and expanded `tests/optimization.test.mjs`.
+- Verification: lint, Next typegen, typecheck, 71/71 tests across 6 files, `git diff --check`, and webpack production build (with font cache/network access) passed; standard Turbopack `npm run build` exited with code 0 but earlier emitted an internal `tokio-rt-worker` panic (not a completely clean build) and failed offline font fetch when cache was cleared.
+- Commit: not created; awaiting final review before committing.
 - Added deterministic committed-capacity opportunities that require an explicit eligibility decision and non-empty basis; unknown or missing input returns `needs_input`, and ineligible workloads report no savings.
 - Applied the assignment-assumed illustrative 20% discount with exact `BigInt` decimal arithmetic for 80% optimized cost and 20% potential savings. Conditional baseline pricing returns unavailable without a savings claim.
 - Added per-workload eligibility state, accessible whitespace-only basis validation, exact-fraction scale safety bounds, focused tests, and final code review.
