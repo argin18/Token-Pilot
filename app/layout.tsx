@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Cost Estimator | TokenPilot",
   description:
-    "Estimate monthly LLM API spend from your own token usage and provider rates.",
+    "Estimate your monthly LLM API costs, compare six AI providers, and explore potential savings through model optimization, prompt caching, batch processing, and intelligent routing.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

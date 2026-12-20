@@ -551,7 +551,7 @@ function buildSocialMetadata(title: string, description: string): Metadata {
 
 export const DEFAULT_ESTIMATOR_METADATA: Metadata = buildSocialMetadata(
   "Cost Estimator | TokenPilot",
-  "Estimate monthly LLM API spend from your own token usage and provider rates.",
+  "Estimate your monthly LLM API costs, compare six AI providers, and explore potential savings through model optimization, prompt caching, batch processing, and intelligent routing.",
 );
 
 export function buildShareablePlanMetadata(
