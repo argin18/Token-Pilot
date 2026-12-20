@@ -4,10 +4,16 @@ import { useRef, useState, type FormEvent } from "react";
 import WorkloadEntryForm from "../components/workload-entry-form.tsx";
 import WorkloadList from "../components/workload-list.tsx";
 import AiWorkloadIntake from "../components/ai-workload-intake.tsx";
+import BatchProcessingOpportunityList from "../components/batch-processing-opportunity-list.tsx";
 import CommittedCapacityOpportunityList from "../components/committed-capacity-opportunity-list.tsx";
 import OptimizationOpportunityList from "../components/optimization-opportunity-list.tsx";
 import PromptCachingOpportunityList from "../components/prompt-caching-opportunity-list.tsx";
 import { calculatePortfolioCost } from "../lib/calculations/workload-cost.ts";
+import {
+  evaluateBatchProcessingOpportunity,
+  reconcileBatchProcessingFormState,
+  supportsReliableBatchProcessing,
+} from "../lib/optimization/evaluate-batch-processing.ts";
 import { evaluateCommittedCapacityOpportunity } from "../lib/optimization/evaluate-committed-capacity.ts";
 import { evaluateModelCostOpportunities } from "../lib/optimization/evaluate-model-cost.ts";
 import {
@@ -17,6 +23,7 @@ import {
   supportsReliablePromptCaching,
 } from "../lib/optimization/evaluate-prompt-caching.ts";
 import type {
+  BatchProcessingFormValues,
   CommittedCapacityFormValues,
   PromptCachingFormValues,
 } from "../lib/optimization/types.ts";
@@ -170,6 +177,12 @@ export default function MonthlyCostCalculator() {
   const [promptCachingErrors, setPromptCachingErrors] = useState<
     Record<string, string>
   >({});
+  const [batchDecisions, setBatchDecisions] = useState<
+    Record<string, BatchProcessingFormValues>
+  >({});
+  const [batchBasisErrors, setBatchBasisErrors] = useState<
+    Record<string, string>
+  >({});
 
   // Manual custom-rate state
   const [manualValues, setManualValues] =
@@ -240,6 +253,10 @@ export default function MonthlyCostCalculator() {
           updatedEntry,
           promptCachingValues[editingId],
         );
+        const reconciledBatch = reconcileBatchProcessingFormState(
+          updatedEntry,
+          batchDecisions[editingId],
+        );
 
         setEntries((current) =>
           current.map((entry) =>
@@ -274,6 +291,36 @@ export default function MonthlyCostCalculator() {
           return {
             ...current,
             [editingId]: reconciled.error,
+          };
+        });
+        setBatchDecisions((current) => {
+          if (reconciledBatch.decision === undefined) {
+            if (!(editingId in current)) {
+              return current;
+            }
+            const remaining = { ...current };
+            delete remaining[editingId];
+            return remaining;
+          }
+
+          return {
+            ...current,
+            [editingId]: reconciledBatch.decision,
+          };
+        });
+        setBatchBasisErrors((current) => {
+          if (!reconciledBatch.error) {
+            if (!(editingId in current)) {
+              return current;
+            }
+            const remaining = { ...current };
+            delete remaining[editingId];
+            return remaining;
+          }
+
+          return {
+            ...current,
+            [editingId]: reconciledBatch.error,
           };
         });
         setEditingId(null);
@@ -345,6 +392,16 @@ export default function MonthlyCostCalculator() {
       return remaining;
     });
     setPromptCachingErrors((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setBatchDecisions((current) => {
+      const remaining = { ...current };
+      delete remaining[id];
+      return remaining;
+    });
+    setBatchBasisErrors((current) => {
       const remaining = { ...current };
       delete remaining[id];
       return remaining;
@@ -472,6 +529,69 @@ export default function MonthlyCostCalculator() {
     }
   };
 
+  const validateBatchProcessingDecision = (
+    entry: WorkloadEntry,
+    decision: BatchProcessingFormValues,
+  ) => {
+    const reconciled = reconcileBatchProcessingFormState(entry, decision);
+    if (reconciled.decision === undefined) {
+      setBatchDecisions((current) => {
+        if (!(entry.id in current)) {
+          return current;
+        }
+        const remaining = { ...current };
+        delete remaining[entry.id];
+        return remaining;
+      });
+    }
+
+    setBatchBasisErrors((current) => {
+      if (!reconciled.error) {
+        if (!(entry.id in current)) {
+          return current;
+        }
+        const remaining = { ...current };
+        delete remaining[entry.id];
+        return remaining;
+      }
+
+      return {
+        ...current,
+        [entry.id]: reconciled.error,
+      };
+    });
+  };
+
+  const handleBatchEligibilityChange = (
+    workloadId: string,
+    eligibility: BatchProcessingFormValues["eligibility"],
+  ) => {
+    const decision = {
+      eligibility,
+      eligibilityBasis: batchDecisions[workloadId]?.eligibilityBasis ?? "",
+    };
+    setBatchDecisions((current) => ({ ...current, [workloadId]: decision }));
+    const entry = entries.find((item) => item.id === workloadId);
+    if (entry) {
+      validateBatchProcessingDecision(entry, decision);
+    }
+  };
+
+  const handleBatchEligibilityBasisChange = (
+    workloadId: string,
+    eligibilityBasis: string,
+  ) => {
+    const decision = {
+      eligibility: batchDecisions[workloadId]?.eligibility ?? "",
+      eligibilityBasis,
+    };
+    setBatchDecisions((current) => ({ ...current, [workloadId]: decision }));
+    const entry = entries.find((item) => item.id === workloadId);
+    if (entry) {
+      validateBatchProcessingDecision(entry, decision);
+    }
+  };
+
   const handleResetWorkloadForm = () => {
     setWorkloadValues({
       provider: defaultProviderId,
@@ -519,6 +639,34 @@ export default function MonthlyCostCalculator() {
                   value?.monthlyCachedReadInputTokens ?? "",
                 )
               : undefined,
+          });
+        } catch (error) {
+          if (error instanceof RangeError) {
+            return [];
+          }
+
+          throw error;
+        }
+      })
+    : [];
+  const batchProcessingOpportunities = mode === "workloads" && portfolioSummary
+    ? portfolioSummary.items.flatMap((item) => {
+        if (batchBasisErrors[item.entry.id]) {
+          return [];
+        }
+
+        const decision = batchDecisions[item.entry.id];
+        const supportsBatch = supportsReliableBatchProcessing(item.model);
+        try {
+          return evaluateBatchProcessingOpportunity({
+            workload: item.entry,
+            eligibility: supportsBatch
+              ? decision?.eligibility || undefined
+              : undefined,
+            eligibilityBasis:
+              supportsBatch && decision?.eligibilityBasis !== ""
+                ? decision?.eligibilityBasis
+                : undefined,
           });
         } catch (error) {
           if (error instanceof RangeError) {
@@ -770,6 +918,14 @@ export default function MonthlyCostCalculator() {
                         values={promptCachingValues}
                         errors={promptCachingErrors}
                         onCachedReadInputChange={handleCachedReadInputChange}
+                      />
+                      <BatchProcessingOpportunityList
+                        items={portfolioSummary.items}
+                        opportunities={batchProcessingOpportunities}
+                        decisions={batchDecisions}
+                        basisErrors={batchBasisErrors}
+                        onEligibilityChange={handleBatchEligibilityChange}
+                        onEligibilityBasisChange={handleBatchEligibilityBasisChange}
                       />
                       <CommittedCapacityOpportunityList
                         items={portfolioSummary.items}

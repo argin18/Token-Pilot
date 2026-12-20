@@ -22,6 +22,7 @@ components/
   optimization-opportunity-list.tsx # Source-backed model cost opportunities
   committed-capacity-opportunity-list.tsx # Explicit-eligibility illustrative 20% committed-capacity cards
   prompt-caching-opportunity-list.tsx # Observed cached-read prompt-caching opportunity cards
+  batch-processing-opportunity-list.tsx # Explicit-eligibility asynchronous batch-processing cards
 
 lib/
   pricing/models.ts               # Verified provider & model rate catalog (pure data + lookups)
@@ -33,6 +34,7 @@ lib/
   optimization/evaluate-model-cost.ts # Pure catalog-backed model cost comparison
   optimization/evaluate-committed-capacity.ts # Pure explicit-eligibility 20% discount evaluator
   optimization/evaluate-prompt-caching.ts # Pure observed cached-read prompt-caching evaluator
+  optimization/evaluate-batch-processing.ts # Pure explicit-eligibility batch-processing evaluator
   optimization/format-money.ts    # Exact-money-to-display-string formatting
   ai/extract-workloads.ts         # Server-only Groq structured-output extraction service
   validation/intake.ts            # Intake request/output validation and catalog checks
@@ -71,6 +73,12 @@ tests/
   - `lib/optimization/evaluate-prompt-caching.ts` exports `evaluatePromptCachingOpportunity`, `supportsReliablePromptCaching`, `parseOptionalCachedReadInput`, and `reconcilePromptCachingFormState`. Missing cached-read usage returns `needs_input`; explicit `0` returns `ineligible`; unsupported or conditional models return `unavailable`; positive observed cached reads compute exact `BigInt` uncached-input, cached-read, zero cache-write, and output costs without predicting future cache hits.
   - `lib/monthly-cost.ts` adds `sumExactMoney` to sum component `ExactMoney` amounts without floating-point drift.
   - `components/prompt-caching-opportunity-list.tsx` and `app/monthly-cost-calculator.tsx` keep per-workload cached-read state isolated, reconcile edits against updated workload bounds/model support, and display the observed-usage disclaimer, assumptions, and limitations. Manual custom-rate mode remains unchanged.
+
+7. **Stage 4, Milestone 4 batch processing opportunities**:
+  - `lib/pricing/models.ts` attaches explicit verified `batchProcessing` input/output USD per-1M-token rates, completion windows, caching-interaction notes, and canonical/individual source URLs (verified `2026-12-20`) to the five unconditional batch-supported models (`anthropic/claude-opus-5-5`, `anthropic/claude-sonnet-5-5`, `google_gemini/gemini-2.5-flash-lite`, `groq/gpt-oss-120b`, `groq/gpt-oss-20b`).
+  - `lib/optimization/validation.ts` adds `batchProcessingInputSchema` requiring explicit `eligibility` and non-empty trimmed `eligibilityBasis` when provided.
+  - `lib/optimization/evaluate-batch-processing.ts` exports `evaluateBatchProcessingOpportunity`, `supportsReliableBatchProcessing`, and `reconcileBatchProcessingFormState`. It assumes 100% of the workload's monthly tokens can run asynchronously when marked `eligible`, keeps batch calculations independent from prompt caching and other strategies, returns `unavailable` for DeepSeek (`supportsBatch: false`) and conditional models, returns `needs_input` for missing/`unknown` eligibility or basis, and returns `ineligible` for explicitly ineligible or zero-token workloads.
+  - `components/batch-processing-opportunity-list.tsx` and `app/monthly-cost-calculator.tsx` keep per-workload batch eligibility state isolated, distinguish asynchronous workload suitability from account-access requirements (Groq Developer plan, Gemini 2.5 Flash-Lite prior-usage restriction), and leave manual custom-rate mode unchanged.
 
 ---
 

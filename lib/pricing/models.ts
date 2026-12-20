@@ -30,6 +30,16 @@ export type ModelPricing = {
     verifiedAt: string;
     requirements: readonly string[];
   };
+  batchProcessing?: {
+    inputPricePerMillion: number;
+    outputPricePerMillion: number;
+    completionWindow: string;
+    sourceUrl: string;
+    pricingSourceUrl: string;
+    verifiedAt: string;
+    cachingInteraction: string;
+    requirements: readonly string[];
+  };
   supportsCaching: boolean;
   supportsBatch: boolean;
   currency: "USD";
@@ -164,6 +174,21 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     inputPricePerMillion: 4,
     outputPricePerMillion: 20,
     cachedInputPricePerMillion: 0.2,
+    batchProcessing: {
+      inputPricePerMillion: 2,
+      outputPricePerMillion: 10,
+      completionWindow: "24 hours",
+      sourceUrl: "https://platform.claude.com/docs/en/build-with-claude/batch-processing",
+      pricingSourceUrl: "https://platform.claude.com/docs/en/about-claude/pricing",
+      verifiedAt: "2026-12-20",
+      cachingInteraction:
+        "Batch and prompt-caching discounts may stack on Anthropic, but combined calculations are not included in this estimate.",
+      requirements: [
+        "Assumes 100% of this workload's monthly tokens can run asynchronously via Anthropic's Message Batches API (24-hour expiration; max 100,000 requests or 256 MB per batch).",
+        "Thinking tokens bill at output rates (at the batch output rate).",
+        "Batch and prompt-caching discounts may stack on Anthropic, but combined calculations are not included in this estimate.",
+      ],
+    },
     supportsCaching: true,
     supportsBatch: true,
     currency: "USD",
@@ -181,6 +206,20 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     inputPricePerMillion: 2,
     outputPricePerMillion: 10,
     cachedInputPricePerMillion: 0.1,
+    batchProcessing: {
+      inputPricePerMillion: 1,
+      outputPricePerMillion: 5,
+      completionWindow: "24 hours",
+      sourceUrl: "https://platform.claude.com/docs/en/build-with-claude/batch-processing",
+      pricingSourceUrl: "https://platform.claude.com/docs/en/about-claude/pricing",
+      verifiedAt: "2026-12-20",
+      cachingInteraction:
+        "Batch and prompt-caching discounts may stack on Anthropic, but combined calculations are not included in this estimate.",
+      requirements: [
+        "Assumes 100% of this workload's monthly tokens can run asynchronously via Anthropic's Message Batches API (24-hour expiration; max 100,000 requests or 256 MB per batch).",
+        "Batch and prompt-caching discounts may stack on Anthropic, but combined calculations are not included in this estimate.",
+      ],
+    },
     supportsCaching: true,
     supportsBatch: true,
     currency: "USD",
@@ -262,6 +301,21 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
     inputPricePerMillion: 0.1,
     outputPricePerMillion: 0.4,
     cachedInputPricePerMillion: null,
+    batchProcessing: {
+      inputPricePerMillion: 0.05,
+      outputPricePerMillion: 0.2,
+      completionWindow: "24 hours",
+      sourceUrl: "https://aistudio.google.com/docs/batch-api",
+      pricingSourceUrl: "https://aistudio.google.com/docs/pricing",
+      verifiedAt: "2026-12-20",
+      cachingInteraction:
+        "Cached-content requests use standard context-caching rates and do not receive the batch discount.",
+      requirements: [
+        "Assumes 100% of this workload's monthly tokens can run asynchronously via Google's Gemini Batch API (24-hour turnaround target; inline < 20 MB or .jsonl file <= 2 GB).",
+        "Account-access limitation: access to gemini-2.5-flash-lite may be restricted to projects with prior usage history on the model.",
+        "Cached-content requests use standard context-caching rates and do not receive the batch discount.",
+      ],
+    },
     supportsCaching: true,
     supportsBatch: true,
     currency: "USD",
@@ -396,6 +450,21 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
         "Cache hits require an exact prompt prefix match and are not guaranteed.",
       ],
     },
+    batchProcessing: {
+      inputPricePerMillion: 0.165,
+      outputPricePerMillion: 0.355,
+      completionWindow: "24 hours to 7 days",
+      sourceUrl: "https://console.groq.com/docs/batch",
+      pricingSourceUrl: "https://console.groq.com/docs/model/openai/gpt-oss-120b",
+      verifiedAt: "2026-12-20",
+      cachingInteraction:
+        "Batch processing does not stack with prompt caching on Groq.",
+      requirements: [
+        "Assumes 100% of this workload's monthly tokens can run asynchronously via Groq's Batch API (API model ID: openai/gpt-oss-120b; 24-hour to 7-day completion window; max 50,000 lines or 200 MB per .jsonl file).",
+        "Account-plan limitation: Groq Batch API access requires the pay-as-you-go Developer plan (not available on the Free tier).",
+        "Batch processing does not stack with prompt caching on Groq.",
+      ],
+    },
     supportsCaching: true,
     supportsBatch: true,
     currency: "USD",
@@ -420,6 +489,21 @@ export const MODEL_CATALOG: readonly ModelPricing[] = [
       requirements: [
         "Only provider-reported successful cached-read tokens are eligible for this estimate.",
         "Cache hits require an exact prompt prefix match and are not guaranteed.",
+      ],
+    },
+    batchProcessing: {
+      inputPricePerMillion: 0.085,
+      outputPricePerMillion: 0.18,
+      completionWindow: "24 hours to 7 days",
+      sourceUrl: "https://console.groq.com/docs/batch",
+      pricingSourceUrl: "https://console.groq.com/docs/model/openai/gpt-oss-20b",
+      verifiedAt: "2026-12-20",
+      cachingInteraction:
+        "Batch processing does not stack with prompt caching on Groq.",
+      requirements: [
+        "Assumes 100% of this workload's monthly tokens can run asynchronously via Groq's Batch API (API model ID: openai/gpt-oss-20b; 24-hour to 7-day completion window; max 50,000 lines or 200 MB per .jsonl file).",
+        "Account-plan limitation: Groq Batch API access requires the pay-as-you-go Developer plan (not available on the Free tier).",
+        "Batch processing does not stack with prompt caching on Groq.",
       ],
     },
     supportsCaching: true,

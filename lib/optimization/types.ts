@@ -211,3 +211,82 @@ export type PromptCachingOpportunity =
   | UnavailablePromptCachingOpportunity
   | IneligiblePromptCachingOpportunity
   | NeedsInputPromptCachingOpportunity;
+
+export type BatchProcessingEligibility =
+  | "eligible"
+  | "ineligible"
+  | "unknown";
+
+export interface BatchProcessingInput {
+  workload: WorkloadEntry;
+  eligibility?: BatchProcessingEligibility;
+  eligibilityBasis?: string;
+}
+
+export type BatchProcessingFormValues = {
+  eligibility: "" | BatchProcessingEligibility;
+  eligibilityBasis: string;
+};
+
+export interface BatchProcessingCostComparison extends CostComparison {
+  batchInputCost: ExactMoney;
+  batchOutputCost: ExactMoney;
+}
+
+export interface BatchProcessingExplanation {
+  formulaId: "batch-processing-token-cost";
+  summary: string;
+  assumptions: readonly string[];
+  limitations: readonly string[];
+  pricingReferences: readonly PricingReference[];
+  asynchronousProcessingDisclaimer: string;
+}
+
+interface BatchProcessingOpportunityBase {
+  workloadId: string;
+  strategy: "batch";
+  currentModelId: string;
+  currentModelName: string;
+  batchSupported: boolean;
+  eligibility: BatchProcessingEligibility | null;
+  eligibilityBasis: string | null;
+  explanation: BatchProcessingExplanation;
+}
+
+export interface AvailableBatchProcessingOpportunity
+  extends BatchProcessingOpportunityBase {
+  status: "available";
+  batchSupported: true;
+  eligibility: "eligible";
+  eligibilityBasis: string;
+  comparison: BatchProcessingCostComparison;
+}
+
+export interface UnavailableBatchProcessingOpportunity
+  extends BatchProcessingOpportunityBase {
+  status: "unavailable";
+  batchSupported: false;
+  comparison: null;
+}
+
+export interface IneligibleBatchProcessingOpportunity
+  extends BatchProcessingOpportunityBase {
+  status: "ineligible";
+  batchSupported: true;
+  eligibility: "eligible" | "ineligible";
+  eligibilityBasis: string;
+  comparison: null;
+}
+
+export interface NeedsInputBatchProcessingOpportunity
+  extends BatchProcessingOpportunityBase {
+  status: "needs_input";
+  batchSupported: true;
+  comparison: null;
+}
+
+export type BatchProcessingOpportunity =
+  | AvailableBatchProcessingOpportunity
+  | UnavailableBatchProcessingOpportunity
+  | IneligibleBatchProcessingOpportunity
+  | NeedsInputBatchProcessingOpportunity;

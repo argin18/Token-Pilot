@@ -1,5 +1,26 @@
 # TokenPilot Build Log
 
+## 2026-12-20 — Stage 4, Milestone 4: Batch Processing Optimization
+
+### Implementation
+- Added explicit verified `batchProcessing` metadata (`inputPricePerMillion`, `outputPricePerMillion`, completion windows, caching-interaction notes, canonical Google URLs `https://aistudio.google.com/docs/batch-api` / `https://aistudio.google.com/docs/pricing`, Anthropic Message Batches docs, and individual Groq model URLs `https://console.groq.com/docs/model/openai/gpt-oss-120b` & `20b` plus `https://console.groq.com/docs/batch`, all verified `2026-12-20`) to the five unconditional batch-supported catalog models: `anthropic/claude-opus-5-5`, `anthropic/claude-sonnet-5-5`, `google_gemini/gemini-2.5-flash-lite`, `groq/gpt-oss-120b`, and `groq/gpt-oss-20b`.
+- Preserved existing standard baseline prices, internal catalog IDs, and all Milestone 1–3 behavior; DeepSeek (`supportsBatch: false`) and conditional-pricing models remain `unavailable`.
+- Added `BatchProcessing*` types in `lib/optimization/types.ts` and `batchProcessingInputSchema` in `lib/optimization/validation.ts`.
+- Implemented `lib/optimization/evaluate-batch-processing.ts` (`evaluateBatchProcessingOpportunity`, `supportsReliableBatchProcessing`, `reconcileBatchProcessingFormState`, `BATCH_PROCESSING_DISCLAIMER`):
+  - Computes exact `BigInt` batch input/output and savings using explicit catalogued batch rates (never a generic 50% multiplier) without combining with prompt caching.
+  - Requires explicit two-field confirmation (`eligibility`, `eligibilityBasis`) confirming 100% of the represented workload tolerates asynchronous execution; zero-token (`0` input and `0` output) workloads return `ineligible` with no savings percentage.
+- Added `components/batch-processing-opportunity-list.tsx` and isolated per-workload `batchDecisions` / `batchBasisErrors` state with edit reconciliation and removal cleanup in `app/monthly-cost-calculator.tsx`. Surfaced provider account-access limitations (Gemini 2.5 Flash-Lite prior-usage restriction and Groq Developer plan requirement) and caching non-stacking rules.
+
+### Tests and verification
+- Expanded `tests/optimization.test.mjs` with Milestone 4 tests covering catalog gating, Anthropic/Gemini/Groq exact savings and canonical links, input-only/output-only/zero-token handling, DeepSeek/conditional `unavailable` behavior, eligibility/basis validation, edit reconciliation, and Milestone 1–3 regression checks.
+- `npm run lint`: passed.
+- `npx next typegen`: passed.
+- `npm run typecheck`: passed.
+- `npm test`: passed, 77/77 tests across 6 test files (0 failures).
+- `git diff --check`: passed.
+- `npx next build --webpack`: passed.
+- `npm run build` (Turbopack): exited with code 0.
+
 ## 2026-12-20 — Stage 4, Milestone 3: Prompt Caching Optimization
 
 ### Implementation

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import {
+  BATCH_PROCESSING_DISCLAIMER,
+  evaluateBatchProcessingOpportunity,
+  reconcileBatchProcessingFormState,
+  supportsReliableBatchProcessing,
+} from "../lib/optimization/evaluate-batch-processing.ts";
 import { evaluateModelCostOpportunities } from "../lib/optimization/evaluate-model-cost.ts";
 import {
   evaluateCommittedCapacityOpportunity,
@@ -21,6 +27,7 @@ import {
 } from "../lib/monthly-cost.ts";
 import { MODEL_CATALOG, getModelById } from "../lib/pricing/models.ts";
 import {
+  batchProcessingInputSchema,
   committedCapacityInputSchema,
   optimizationInputSchema,
   promptCachingInputSchema,
@@ -755,6 +762,325 @@ test("Milestones 1 and 2 remain unaffected by Groq prompt-caching catalog metada
   assert.deepEqual(committed.comparison.savingsAmount, {
     coefficient: "34",
     scale: 3,
+    currency: "USD",
+  });
+});
+
+test("only the five verified unconditional models support reliable batch processing", () => {
+  const supportedIds = MODEL_CATALOG.filter(supportsReliableBatchProcessing).map(
+    (model) => model.id,
+  );
+  assert.deepEqual(supportedIds, [
+    "anthropic/claude-opus-5-5",
+    "anthropic/claude-sonnet-5-5",
+    "google_gemini/gemini-2.5-flash-lite",
+    "groq/gpt-oss-120b",
+    "groq/gpt-oss-20b",
+  ]);
+});
+
+test("batch processing calculates exact savings and canonical references for Anthropic, Gemini, and Groq", () => {
+  const opus = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({
+      id: "batch-opus",
+      provider: "anthropic",
+      modelId: "anthropic/claude-opus-5-5",
+      monthlyInputTokens: 1_500_000,
+      monthlyOutputTokens: 250_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Nightly document evaluation can tolerate 24h async processing.",
+  });
+  assert.equal(opus.status, "available");
+  assert.deepEqual(opus.comparison, {
+    baselineMonthlyCost: { coefficient: "11", scale: 0, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "55", scale: 1, currency: "USD" },
+    batchInputCost: { coefficient: "3", scale: 0, currency: "USD" },
+    batchOutputCost: { coefficient: "25", scale: 1, currency: "USD" },
+    savingsAmount: { coefficient: "55", scale: 1, currency: "USD" },
+    savingsPercent: { numerator: "50", denominator: "1", unit: "percent" },
+  });
+  assert.equal(
+    opus.explanation.asynchronousProcessingDisclaimer,
+    BATCH_PROCESSING_DISCLAIMER,
+  );
+
+  const sonnet = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({
+      id: "batch-sonnet",
+      provider: "anthropic",
+      modelId: "anthropic/claude-sonnet-5-5",
+      monthlyInputTokens: 1_000_000,
+      monthlyOutputTokens: 100_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Offline classification pipeline.",
+  });
+  assert.equal(sonnet.status, "available");
+  assert.deepEqual(sonnet.comparison.optimizedMonthlyCost, {
+    coefficient: "15",
+    scale: 1,
+    currency: "USD",
+  });
+
+  const gemini = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({
+      id: "batch-gemini",
+      provider: "google_gemini",
+      modelId: "google_gemini/gemini-2.5-flash-lite",
+      monthlyInputTokens: 2_000_000,
+      monthlyOutputTokens: 500_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Project has prior Flash-Lite usage and 24h tolerance.",
+  });
+  assert.equal(gemini.status, "available");
+  assert.deepEqual(gemini.comparison, {
+    baselineMonthlyCost: { coefficient: "4", scale: 1, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "2", scale: 1, currency: "USD" },
+    batchInputCost: { coefficient: "1", scale: 1, currency: "USD" },
+    batchOutputCost: { coefficient: "1", scale: 1, currency: "USD" },
+    savingsAmount: { coefficient: "2", scale: 1, currency: "USD" },
+    savingsPercent: { numerator: "50", denominator: "1", unit: "percent" },
+  });
+  assert.deepEqual(
+    gemini.explanation.pricingReferences.map((ref) => ref.sourceUrl),
+    [
+      "https://aistudio.google.com/docs/pricing",
+      "https://aistudio.google.com/docs/batch-api",
+    ],
+  );
+  assert.ok(
+    gemini.explanation.limitations.some((line) =>
+      line.includes("prior usage history"),
+    ),
+  );
+
+  const groq120b = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({
+      id: "batch-groq-120b",
+      monthlyInputTokens: 1_000_000,
+      monthlyOutputTokens: 1_000_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Developer plan backfill tolerating 24h-7d completion.",
+  });
+  assert.equal(groq120b.status, "available");
+  assert.deepEqual(groq120b.comparison, {
+    baselineMonthlyCost: { coefficient: "104", scale: 2, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "52", scale: 2, currency: "USD" },
+    batchInputCost: { coefficient: "165", scale: 3, currency: "USD" },
+    batchOutputCost: { coefficient: "355", scale: 3, currency: "USD" },
+    savingsAmount: { coefficient: "52", scale: 2, currency: "USD" },
+    savingsPercent: { numerator: "50", denominator: "1", unit: "percent" },
+  });
+  assert.deepEqual(
+    groq120b.explanation.pricingReferences.map((ref) => ref.sourceUrl),
+    [
+      "https://console.groq.com/docs/model/openai/gpt-oss-120b",
+      "https://console.groq.com/docs/batch",
+    ],
+  );
+  assert.ok(
+    groq120b.explanation.limitations.some((line) =>
+      line.includes("openai/gpt-oss-120b"),
+    ),
+  );
+});
+
+test("batch processing handles input-only, output-only, and zero-token workloads accurately", () => {
+  const inputOnly = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({
+      modelId: "groq/gpt-oss-20b",
+      monthlyInputTokens: 1_000_000,
+      monthlyOutputTokens: 0,
+      monthlyRequests: 100_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Batch input-only scoring.",
+  });
+  assert.equal(inputOnly.status, "available");
+  assert.deepEqual(inputOnly.comparison, {
+    baselineMonthlyCost: { coefficient: "17", scale: 2, currency: "USD" },
+    optimizedMonthlyCost: { coefficient: "85", scale: 3, currency: "USD" },
+    batchInputCost: { coefficient: "85", scale: 3, currency: "USD" },
+    batchOutputCost: { coefficient: "0", scale: 0, currency: "USD" },
+    savingsAmount: { coefficient: "85", scale: 3, currency: "USD" },
+    savingsPercent: { numerator: "50", denominator: "1", unit: "percent" },
+  });
+
+  const outputOnly = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({
+      modelId: "groq/gpt-oss-20b",
+      monthlyInputTokens: 0,
+      monthlyOutputTokens: 1_000_000,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Batch output-only generation.",
+  });
+  assert.equal(outputOnly.status, "available");
+  assert.deepEqual(
+    sumExactMoney([
+      outputOnly.comparison.batchInputCost,
+      outputOnly.comparison.batchOutputCost,
+    ]),
+    outputOnly.comparison.optimizedMonthlyCost,
+  );
+
+  const zeroTokens = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({
+      modelId: "groq/gpt-oss-20b",
+      monthlyInputTokens: 0,
+      monthlyOutputTokens: 0,
+    }),
+    eligibility: "eligible",
+    eligibilityBasis: "Inactive workload.",
+  });
+  assert.equal(zeroTokens.status, "ineligible");
+  assert.equal(zeroTokens.eligibility, "eligible");
+  assert.equal(zeroTokens.comparison, null);
+});
+
+test("batch processing keeps DeepSeek and conditional models unavailable even when marked eligible", () => {
+  const unavailableWorkloads = [
+    { provider: "deepseek", modelId: "deepseek/deepseek-v4-pro" },
+    { provider: "deepseek", modelId: "deepseek/deepseek-flash" },
+    { provider: "openai", modelId: "openai/gpt-6.3-astra" },
+    { provider: "anthropic", modelId: "anthropic/claude-haiku-5-5" },
+    { provider: "google_gemini", modelId: "google_gemini/gemini-3.1-pro" },
+    { provider: "google_gemini", modelId: "google_gemini/gemini-3.8-flash" },
+    { provider: "mistral", modelId: "mistral/mistral-large-4" },
+  ];
+
+  for (const target of unavailableWorkloads) {
+    const result = evaluateBatchProcessingOpportunity({
+      workload: groqWorkload(target),
+      eligibility: "eligible",
+      eligibilityBasis: "Async tolerance confirmed.",
+    });
+    assert.equal(result.status, "unavailable");
+    assert.equal(result.batchSupported, false);
+    assert.equal(result.comparison, null);
+  }
+});
+
+test("batch processing enforces explicit eligibility, basis validation, and rejects invalid inputs", () => {
+  const missingBoth = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload(),
+  });
+  assert.equal(missingBoth.status, "needs_input");
+  assert.equal(missingBoth.comparison, null);
+
+  const missingBasis = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "eligible",
+  });
+  assert.equal(missingBasis.status, "needs_input");
+
+  const unknown = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "unknown",
+    eligibilityBasis: "Pending team review.",
+  });
+  assert.equal(unknown.status, "needs_input");
+
+  const ineligible = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload(),
+    eligibility: "ineligible",
+    eligibilityBasis: "Interactive chat requires streaming responses.",
+  });
+  assert.equal(ineligible.status, "ineligible");
+  assert.equal(ineligible.eligibility, "ineligible");
+  assert.equal(ineligible.comparison, null);
+
+  assert.equal(
+    batchProcessingInputSchema.safeParse({
+      workload: groqWorkload(),
+      eligibility: "eligible",
+      eligibilityBasis: "   ",
+    }).success,
+    false,
+  );
+  assert.equal(
+    batchProcessingInputSchema.safeParse({
+      workload: groqWorkload(),
+      eligibility: "automatic",
+      eligibilityBasis: "Valid text.",
+    }).success,
+    false,
+  );
+  assert.equal(
+    batchProcessingInputSchema.safeParse({
+      workload: groqWorkload(),
+      eligibility: "eligible",
+      eligibilityBasis: "Valid text.",
+      extraField: true,
+    }).success,
+    false,
+  );
+  for (const badCount of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(
+      batchProcessingInputSchema.safeParse({
+        workload: groqWorkload({ monthlyInputTokens: badCount }),
+        eligibility: "eligible",
+        eligibilityBasis: "Valid text.",
+      }).success,
+      false,
+    );
+  }
+});
+
+test("batch processing evaluates workloads independently, reconciles edits, and preserves Milestones 1-3", () => {
+  const first = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({ id: "batch-1", monthlyInputTokens: 1_000_000 }),
+    eligibility: "eligible",
+    eligibilityBasis: "First batch workload.",
+  });
+  const second = evaluateBatchProcessingOpportunity({
+    workload: groqWorkload({ id: "batch-2", monthlyInputTokens: 3_000_000 }),
+    eligibility: "eligible",
+    eligibilityBasis: "Second batch workload.",
+  });
+  assert.equal(first.status, "available");
+  assert.equal(second.status, "available");
+  assert.notDeepEqual(
+    first.comparison.savingsAmount,
+    second.comparison.savingsAmount,
+  );
+
+  const invalidEdit = reconcileBatchProcessingFormState(
+    groqWorkload({ modelId: "groq/gpt-oss-120b" }),
+    { eligibility: "eligible", eligibilityBasis: "   " },
+  );
+  assert.equal(
+    invalidEdit.error,
+    "Eligibility basis cannot be empty when provided.",
+  );
+
+  const validEdit = reconcileBatchProcessingFormState(
+    groqWorkload({ modelId: "groq/gpt-oss-120b" }),
+    { eligibility: "eligible", eligibilityBasis: "Nightly eval batch." },
+  );
+  assert.equal(validEdit.error, undefined);
+
+  const switchedToUnsupported = reconcileBatchProcessingFormState(
+    groqWorkload({ provider: "deepseek", modelId: "deepseek/deepseek-flash" }),
+    { eligibility: "eligible", eligibilityBasis: "   " },
+  );
+  assert.deepEqual(switchedToUnsupported, {
+    decision: undefined,
+    error: undefined,
+  });
+
+  // Regression check: Milestone 3 prompt caching unaffected
+  const caching = evaluatePromptCachingOpportunity({
+    workload: groqWorkload({ monthlyOutputTokens: 1_000_000 }),
+    monthlyCachedReadInputTokens: 500_000,
+  });
+  assert.equal(caching.status, "available");
+  assert.deepEqual(caching.comparison.savingsAmount, {
+    coefficient: "825",
+    scale: 4,
     currency: "USD",
   });
 });

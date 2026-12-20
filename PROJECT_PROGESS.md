@@ -11,7 +11,7 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 | 1 | AI Workload Extraction and Validation | Completed |
 | 2 | Server-side Intake API | Completed |
 | 3 | AI Workload Intake UI | Completed |
-| 4 | Deterministic Optimization Engine | In progress (Milestones 1–3 complete; 3 of 6 milestones complete) |
+| 4 | Deterministic Optimization Engine | In progress (Milestones 1–4 complete; 4 of 6 milestones complete) |
 | 5 | Results Dashboard, Lead Capture and Sharing | Pending |
 | 6 | Testing, Documentation and Deployment | Pending |
 
@@ -53,9 +53,9 @@ TokenPilot is an LLM cost optimization platform that helps developers and busine
 
 ## Remaining Work
 
-- [ ] Stage 4: Optimization engine (Milestones 1–3 complete; 3 of 6 milestones complete).
+- [ ] Stage 4: Optimization engine (Milestones 1–4 complete; 4 of 6 milestones complete).
   - [x] Prompt Caching.
-  - [ ] Batch Processing.
+  - [x] Batch Processing.
   - [ ] Selected Plans and Portfolio Integration.
   - [ ] Final Verification and Documentation.
 - [ ] Stage 5: Results dashboard.
@@ -76,6 +76,13 @@ Update this section after completing each milestone with its date, implementatio
 - Integrated the opportunity list into provider-workload mode; custom manual-rate mode remains baseline-only.
 - Verification: lint, Next type generation, typecheck, 50/50 tests, and production build passed.
 - Commit: `3e7b947 feat: add model cost optimization opportunities`.
+
+### 2026-12-20 — Stage 4, Milestone 4: Batch Processing Optimization
+- Added explicit verified `batchProcessing` pricing and constraints (verified `2026-12-20`) to the five unconditional batch-supported models (`anthropic/claude-opus-5-5`, `anthropic/claude-sonnet-5-5`, `google_gemini/gemini-2.5-flash-lite`, `groq/gpt-oss-120b`, `groq/gpt-oss-20b`), using canonical Google docs URLs and individual Groq model URLs while documenting actual Groq API model IDs (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`).
+- Added `BatchProcessing*` types, `batchProcessingInputSchema`, `evaluateBatchProcessingOpportunity`, `supportsReliableBatchProcessing`, and `reconcileBatchProcessingFormState` using exact `BigInt` decimal arithmetic (no generic 50% multiplier, independent of prompt caching, `ineligible` for zero-token usage, `unavailable` for DeepSeek and conditional models).
+- Added `components/batch-processing-opportunity-list.tsx` and isolated per-workload batch eligibility state in `app/monthly-cost-calculator.tsx`, disclosing the 100%-workload async suitability assumption, Gemini 2.5 Flash-Lite prior-usage restriction, and Groq Developer plan requirement while keeping manual mode and Milestones 1–3 unchanged.
+- Verification: lint, Next typegen, typecheck, 77/77 tests across 6 files, `git diff --check`, webpack build, and standard Turbopack build passed.
+- Commit: not created; awaiting final review before committing.
 
 ### 2026-12-20 — Stage 4, Milestone 3: Prompt Caching Optimization
 - Added verified Groq prompt-caching policy metadata (`https://console.groq.com/docs/prompt-caching`, verified `2026-12-20`) exclusively to `groq/gpt-oss-120b` and `groq/gpt-oss-20b`, gating reliable caching estimates strictly to explicitly supported models without predicting cache hits.
