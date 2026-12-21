@@ -6,7 +6,7 @@ TokenPilot is an early-stage LLM cost optimization project developed as part of 
 
 Its purpose is to help developers estimate LLM API expenses, compare model pricing, and explore potential cost optimization strategies.
 
-**Current stage:** Core MVP implementation completed. Deployment, real-world usage, and business validation require further verification.
+**Current stage:** Core MVP implementation completed and deployed. Real-world usage, customer validation, and business model validation remain ongoing.
 
 ## 2. Product Metrics
 
@@ -14,8 +14,8 @@ Its purpose is to help developers estimate LLM API expenses, compare model prici
 |---|---|
 | Supported provider categories | 6 |
 | Optimization milestones | 6 |
-| Automated test cases | 87 |
-| Test files | 6 |
+| Automated test cases | 92 |
+| Test files | 7 |
 | AI-assisted workload intake | Implemented |
 | Deterministic cost engine | Implemented |
 | Combined optimization planning | Implemented |
@@ -25,7 +25,7 @@ Its purpose is to help developers estimate LLM API expenses, compare model prici
 | Quality benchmark integration | Not implemented |
 | Budget alerts | Not implemented |
 
-*Latest verified test run: 87 passed, 0 failed, and 0 skipped across 6 test files.*
+*Latest reported test run: 92 passed, 0 failed, and 0 skipped across 7 test files.*
 
 ## 3. Supported Provider Categories
 
@@ -57,14 +57,14 @@ All cost calculations use deterministic application logic rather than AI-generat
 
 ## 5. Engineering Quality Metrics
 
-The latest recorded verification included:
+The latest reported verification included:
 
-- 87 automated tests passing across 6 test files.
+- 92 automated tests passing across 7 test files.
 - ESLint checks.
 - Next.js type generation.
 - TypeScript type checking.
 - Git diff whitespace checks.
-- Production build verification.
+- Webpack and Turbopack production build verification.
 - Node.js emitted `MODULE_TYPELESS_PACKAGE_JSON` performance warnings during testing. These warnings did not affect the test results.
 
 These checks validate application logic and build quality. They do not replace browser-based end-to-end testing or production monitoring.
@@ -160,9 +160,9 @@ Actual operating costs, customer behavior, and payment data should guide future 
 
 ## 11. Conclusion
 
-TokenPilot has completed its core MVP implementation, including multi-provider cost estimation, six optimization milestones, AI-assisted intake, and combined optimization planning.
+TokenPilot has completed and deployed its core MVP, including multi-provider cost estimation, six optimization milestones, AI-assisted intake, and combined optimization planning.
 
-The engineering test suite currently reports 87 passing tests.
+The latest reported engineering test suite has 92 passing tests across 7 files.
 
 However, customer willingness to pay, recurring value, acquisition costs, retention, and verified production savings remain unvalidated.
 
