@@ -2,6 +2,12 @@
 
 **Understand your LLM API costs. Explore smarter ways to optimize them.**
 
+<https://token-pilot-two.vercel.app/>
+
+**Live Application:** [https://token-pilot-two.vercel.app/](https://token-pilot-two.vercel.app/)
+
+**Demo Video:** [https://drive.google.com/file/d/18KJuyVJdfXZ5UqnGUnp_uYH_AnKR_Ezx/view](https://drive.google.com/file/d/18KJuyVJdfXZ5UqnGUnp_uYH_AnKR_Ezx/view)
+
 TokenPilot is an LLM API cost analysis and optimization planning platform that helps developers estimate workload expenses, compare model pricing across providers, and evaluate potential cost-saving strategies.
 
 Instead of looking at individual model prices, developers can analyze their workloads and explore compatible optimization opportunities through a combined planning engine.
@@ -25,6 +31,7 @@ TokenPilot aims to make these decisions easier through workload-based cost analy
 ## Key Features
 
 ### Workload Analysis
+
 - Manual workload entry.
 - AI-assisted workload intake using natural-language descriptions.
 - Editable extracted workload information.
@@ -120,8 +127,8 @@ The application communicates important limitations, including illustrative disco
 Clone the repository:
 
 ```bash
-git clone https://github.com/argin18/Token-Pilot
-cd tokenpilot
+git clone https://github.com/argin18/Token-Pilot.git
+cd Token-Pilot
 ```
 
 Install dependencies:
@@ -185,10 +192,9 @@ The project uses the Node.js built-in test runner.
 
 Latest recorded verification:
 
-- **87 tests passed**
+- **92 tests passed**
 - **0 tests failed**
-- **0 tests skipped**
-- **6 test files**
+- **7 test files**
 
 Additional verification includes linting, Next.js type generation, TypeScript type checking, and production build checks.
 
